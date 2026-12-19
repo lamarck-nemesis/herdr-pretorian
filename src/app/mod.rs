@@ -246,11 +246,13 @@ fn theme_runtime_config(
     config: &crate::config::Config,
     use_legacy_ui_accent: bool,
 ) -> state::ThemeRuntimeConfig {
-    theme_runtime_config_with_selection(
-        config,
-        use_legacy_ui_accent,
-        std::env::var("PRETORIAN_TEMA").ok().as_deref(),
-    )
+    // O tema da estação de quem roda a suíte não entra nos testes.
+    let selection = if cfg!(test) {
+        None
+    } else {
+        std::env::var("PRETORIAN_TEMA").ok()
+    };
+    theme_runtime_config_with_selection(config, use_legacy_ui_accent, selection.as_deref())
 }
 
 fn theme_runtime_config_with_selection(
