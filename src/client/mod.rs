@@ -80,14 +80,15 @@ use terminal_setup::{
     TerminalGuard,
 };
 
-/// Os temas Pretorian, Pink e ZenDataOps são claros e fixos: impõem fundo e texto ao terminal hospedeiro para os
-/// painéis não herdarem o fundo escuro do terminal. Outros temas seguem o hospedeiro.
+/// Os temas Pretorian, Pretorian escuro, Pink e ZenDataOps são fixos: impõem fundo e texto ao
+/// terminal hospedeiro para os painéis não herdarem as cores dele. Outros temas seguem o
+/// hospedeiro.
 fn host_default_colors_for_theme(config: &crate::config::Config) -> Option<HostDefaultColors> {
     let runtime = crate::app::client_theme_runtime_from_config(config);
     if runtime.auto_switch
         || !matches!(
             crate::config::canonical_theme_name(&runtime.manual_name),
-            Some("pretorian" | "pink" | "zendataops")
+            Some("pretorian" | "pretorian-escuro" | "pink" | "zendataops")
         )
     {
         return None;

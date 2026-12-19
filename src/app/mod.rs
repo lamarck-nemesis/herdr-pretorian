@@ -258,7 +258,12 @@ fn theme_runtime_config_with_selection(
     use_legacy_ui_accent: bool,
     selection: Option<&str>,
 ) -> state::ThemeRuntimeConfig {
-    if let Some(name @ ("pink" | "zendataops")) = selection {
+    // `escuro` é o que o lançador escreve em `PRETORIAN_TEMA` para a tela dos trabalhos.
+    let selection = match selection {
+        Some("escuro") => Some("pretorian-escuro"),
+        outra => outra,
+    };
+    if let Some(name @ ("pretorian-escuro" | "pink" | "zendataops")) = selection {
         return state::ThemeRuntimeConfig {
             manual_name: name.into(),
             dark_name: name.into(),
@@ -1182,6 +1187,29 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn escuro_selecionado_usa_a_paleta_escura_do_pretorian() {
+        let mut config = Config::default();
+        config.theme.auto_switch = true;
+        config.theme.custom = Some(crate::config::CustomThemeColors {
+            panel_bg: Some("#ffffff".into()),
+            ..Default::default()
+        });
+        let escura = state::Palette::pretorian_escuro();
+        for selection in ["escuro", "pretorian-escuro"] {
+            let runtime = theme_runtime_config_with_selection(&config, true, Some(selection));
+            for appearance in [
+                None,
+                Some(crate::terminal_theme::HostAppearance::Dark),
+                Some(crate::terminal_theme::HostAppearance::Light),
+            ] {
+                let (paleta, nome) = resolve_effective_theme(&runtime, appearance);
+                assert_eq!(paleta, escura);
+                assert_eq!(nome, "pretorian-escuro");
+            }
+        }
+    }
+
     #[test]
     fn zendataops_selecionado_ignora_overrides_e_aparencia_do_hospedeiro() {
         let mut config = Config::default();
