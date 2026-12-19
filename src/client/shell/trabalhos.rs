@@ -3,8 +3,9 @@
 //! A estação lê o Hub e publica a fila no arquivo de `PRETORIAN_TRABALHOS_FILA`. O terminal só
 //! lê esse arquivo, no máximo uma vez por segundo e fora do desenho, e guarda a última leitura
 //! boa. Escolher um trabalho e abrir a conversa são pedidos à porta da estação, indicada por
-//! `PRETORIAN_TRABALHOS_PYTHON` e `PRETORIAN_TRABALHOS_PORTA` (`selecionar --item= --visao=` e
-//! `chat --item=`), sempre em thread. Sem a variável da fila, nada disto aparece.
+//! `PRETORIAN_TRABALHOS_PYTHON` e `PRETORIAN_TRABALHOS_PORTA` (`abrir --item=`,
+//! `selecionar --item= --visao=` e `chat --item=`), sempre em thread. Sem a variável da fila,
+//! nada disto aparece.
 //!
 //! Nenhuma chamada ao Hub nem regra de negócio mora aqui.
 
@@ -24,8 +25,8 @@ const FILA_ENV: &str = "PRETORIAN_TRABALHOS_FILA";
 const PYTHON_ENV: &str = "PRETORIAN_TRABALHOS_PYTHON";
 const PORTA_ENV: &str = "PRETORIAN_TRABALHOS_PORTA";
 const INTERVALO: Duration = Duration::from_secs(1);
-/// Folga para cerca de 500 trabalhos com título e cliente longos.
-const LIMITE_ARQUIVO: u64 = 2 * 1024 * 1024;
+/// O mesmo limite com que a estação lê a própria cópia da fila.
+const LIMITE_ARQUIVO: u64 = 8 * 1024 * 1024;
 /// A estação relê o Hub a cada 30 s; passado o triplo, a leitura deixa de valer como atual.
 const VALIDADE_SEGUNDOS: i64 = 90;
 const ESPERA_SELECAO: Duration = Duration::from_secs(20);
@@ -247,7 +248,7 @@ struct ArquivoBruto {
     estado: String,
     #[serde(default, rename = "lidoEm")]
     lido_em: Option<String>,
-    itens: Vec<ItemBruto>,
+    itens: Vec<serde_json::Value>,
     #[serde(default)]
     incompleto: bool,
 }
@@ -273,6 +274,7 @@ fn interpretar(texto: &str) -> Option<Leitura> {
         itens: bruto
             .itens
             .into_iter()
+            .filter_map(|item| serde_json::from_value::<ItemBruto>(item).ok())
             .filter_map(ItemBruto::pronto)
             .collect(),
     })
@@ -512,8 +514,10 @@ impl CliquesSecao {
 /// Retângulos de clique da fila na barra de apoio.
 #[derive(Default)]
 pub(crate) struct CliquesFila {
-    linhas: Vec<(Rect, usize)>,
-    conversa: Option<(Rect, usize)>,
+    /// Área de cada linha e o identificador do trabalho dela: uma leitura nova entre o desenho
+    /// e o clique pode mudar a ordem da fila.
+    linhas: Vec<(Rect, String)>,
+    conversa: Option<(Rect, String)>,
     anterior: Rect,
     proxima: Rect,
     pagina: usize,
@@ -528,7 +532,7 @@ impl CliquesFila {
 
     #[cfg(test)]
     pub(super) fn conversa(&self) -> Option<Rect> {
-        self.conversa.map(|(area, _)| area)
+        self.conversa.as_ref().map(|(area, _)| *area)
     }
 }
 
@@ -558,7 +562,8 @@ pub(super) struct Trabalhos {
     atrasados: [bool; TOTAL_VISOES],
     linhas: Vec<Linha>,
     respostas: Respostas,
-    selecoes: Option<Sender<Vec<String>>>,
+    /// Trabalho escolhido e visão em que ele estava, para o trabalhador da porta.
+    selecoes: Option<Sender<(String, &'static str)>>,
 }
 
 impl Default for Trabalhos {
@@ -660,6 +665,11 @@ impl Trabalhos {
         }
     }
 
+    /// Trabalho da fila em vigor com este identificador.
+    fn item(&self, id: &str) -> Option<&Item> {
+        self.itens().iter().find(|item| item.id == id)
+    }
+
     fn grupo_aberto(&self, grupo: Grupo) -> bool {
         grupo
             .recolhivel()
@@ -701,8 +711,12 @@ impl Trabalhos {
         let Ok(dados) = std::fs::metadata(arquivo) else {
             return false;
         };
+        // Só arquivo comum: abrir um FIFO deixado no caminho pararia o terminal à espera de dados.
+        if !dados.is_file() || dados.len() > LIMITE_ARQUIVO {
+            return false;
+        }
         let assinatura = (dados.len(), dados.modified().ok());
-        if dados.len() > LIMITE_ARQUIVO || self.assinatura == Some(assinatura) {
+        if self.assinatura == Some(assinatura) {
             return false;
         }
         let mut texto = String::new();
@@ -877,9 +891,10 @@ impl Trabalhos {
             .min(maxima);
     }
 
-    /// Marca o trabalho da linha e devolve o identificador e a pasta da atividade, se já houver.
-    fn marcar(&mut self, indice: usize) -> Option<(String, Option<String>)> {
-        let id = self.itens().get(indice)?.id.clone();
+    /// Marca o trabalho, se ele ainda está na fila, e devolve o identificador e a pasta da
+    /// atividade, se já houver.
+    fn marcar(&mut self, id: &str) -> Option<(String, Option<String>)> {
+        let id = self.item(id)?.id.clone();
         let espaco = self.vinculos.get(&id).map(|v| v.espaco.clone());
         self.aviso = None;
         self.selecionado = Some(id.clone());
@@ -887,22 +902,25 @@ impl Trabalhos {
         Some((id, espaco))
     }
 
-    /// Grava a escolha na estação. Um só trabalhador atende os pedidos, em ordem, e cliques em
+    /// Leva a escolha à estação. Um só trabalhador atende os pedidos, em ordem, e cliques em
     /// sequência viram um pedido: só a última escolha interessa.
     fn pedir_selecao(&mut self, item: &str) {
         let Some(porta) = self.porta.clone() else {
             return;
         };
         if self.selecoes.is_none() {
-            let (pedidos, recebidos) = channel::<Vec<String>>();
+            let (pedidos, recebidos) = channel::<(String, &'static str)>();
             let respostas = Arc::clone(&self.respostas);
             // O laço termina quando o terminal fecha e o lado de envio some.
             std::thread::spawn(move || {
-                while let Ok(mut argumentos) = recebidos.recv() {
+                while let Ok(mut pedido) = recebidos.recv() {
                     while let Ok(mais_novo) = recebidos.try_recv() {
-                        argumentos = mais_novo;
+                        pedido = mais_novo;
                     }
-                    let resultado = executar(&porta, &argumentos, ESPERA_SELECAO);
+                    let (trabalho, visao) = pedido;
+                    let resultado = selecionar_na_porta(&trabalho, visao, |argumentos| {
+                        chamar_porta(&porta, argumentos, ESPERA_SELECAO)
+                    });
                     trancar(&respostas).push(Resposta {
                         conversa: None,
                         resultado,
@@ -911,22 +929,18 @@ impl Trabalhos {
             });
             self.selecoes = Some(pedidos);
         }
-        let argumentos = vec![
-            "selecionar".to_owned(),
-            format!("--item={item}"),
-            format!("--visao={}", VISOES[self.visao].id),
-        ];
+        let pedido = (item.to_owned(), VISOES[self.visao].id);
         let entregue = self
             .selecoes
             .as_ref()
-            .is_some_and(|pedidos| pedidos.send(argumentos).is_ok());
+            .is_some_and(|pedidos| pedidos.send(pedido).is_ok());
         if !entregue {
             self.selecoes = None;
         }
     }
 
-    fn abrir_conversa(&mut self, indice: usize) {
-        let Some(id) = self.itens().get(indice).map(|item| item.id.clone()) else {
+    fn abrir_conversa(&mut self, id: &str) {
+        let Some(id) = self.item(id).map(|item| item.id.clone()) else {
             return;
         };
         if self.abrindo.contains(&id) {
@@ -997,6 +1011,16 @@ fn executar(
     argumentos: &[String],
     limite: Duration,
 ) -> Result<Option<String>, String> {
+    let (saida, sucesso) = chamar_porta(porta, argumentos, limite)?;
+    interpretar_resposta(&saida, sucesso)
+}
+
+/// Roda a porta e devolve o que ela escreveu e se terminou bem.
+fn chamar_porta(
+    porta: &Porta,
+    argumentos: &[String],
+    limite: Duration,
+) -> Result<(String, bool), String> {
     let mut filho = Command::new(&porta.python)
         .arg(&porta.programa)
         .args(argumentos)
@@ -1019,24 +1043,59 @@ fn executar(
             }
         }
     };
-    let mut saida = String::new();
+    // Em bytes: no Windows a porta pode escrever os acentos fora de UTF-8, e a linha ainda
+    // precisa ser lida.
+    let mut saida = Vec::new();
     if let Some(stdout) = filho.stdout.take() {
-        let _ = stdout.take(64 * 1024).read_to_string(&mut saida);
+        let _ = stdout.take(64 * 1024).read_to_end(&mut saida);
     }
+    Ok((String::from_utf8_lossy(&saida).into_owned(), sucesso))
+}
+
+/// Escolha de um trabalho sem pasta ligada pela anotação. O terminal perde as anotações ao
+/// restaurar a sessão e o registro das pastas fica na estação: `abrir` procura a pasta da
+/// atividade lá, refaz a anotação e dá o foco. Só quando não há pasta a escolha é gravada para
+/// a conversa em foco.
+fn selecionar_na_porta(
+    item: &str,
+    visao: &str,
+    mut chamar: impl FnMut(&[String]) -> Result<(String, bool), String>,
+) -> Result<Option<String>, String> {
+    let (saida, sucesso) = chamar(&["abrir".to_owned(), format!("--item={item}")])?;
+    if pasta_aberta(&saida, sucesso)? {
+        return Ok(None);
+    }
+    let (saida, sucesso) = chamar(&[
+        "selecionar".to_owned(),
+        format!("--item={item}"),
+        format!("--visao={visao}"),
+    ])?;
     interpretar_resposta(&saida, sucesso)
+}
+
+/// Resposta de `abrir`: verdadeiro quando a estação achou a pasta da atividade.
+fn pasta_aberta(saida: &str, sucesso: bool) -> Result<bool, String> {
+    interpretar_resposta(saida, sucesso)?;
+    let valor = ultima_linha(saida);
+    Ok(campo(valor.as_ref(), "espaco").is_some())
 }
 
 fn campo<'a>(valor: Option<&'a serde_json::Value>, chave: &str) -> Option<&'a str> {
     valor?.get(chave)?.as_str()
 }
 
-/// `Err` traz o texto de erro da porta; `Ok(Some)` um aviso sobre a conversa aberta.
-fn interpretar_resposta(saida: &str, sucesso: bool) -> Result<Option<String>, String> {
-    let valor = saida
+/// A resposta da porta é a última linha não vazia do que ela escreveu.
+fn ultima_linha(saida: &str) -> Option<serde_json::Value> {
+    saida
         .lines()
         .rev()
         .find(|linha| !linha.trim().is_empty())
-        .and_then(|linha| serde_json::from_str::<serde_json::Value>(linha).ok());
+        .and_then(|linha| serde_json::from_str(linha).ok())
+}
+
+/// `Err` traz o texto de erro da porta; `Ok(Some)` um aviso sobre a conversa aberta.
+fn interpretar_resposta(saida: &str, sucesso: bool) -> Result<Option<String>, String> {
+    let valor = ultima_linha(saida);
     let valor = valor.as_ref();
     match campo(valor, "erro") {
         Some("terminal") => Err(match campo(valor, "codigo") {
@@ -1079,11 +1138,11 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
     linhas
 }
 
-fn alvo(alvos: &[(Rect, usize)], ponto: (u16, u16)) -> Option<usize> {
+fn alvo<T: Clone>(alvos: &[(Rect, T)], ponto: (u16, u16)) -> Option<T> {
     alvos
         .iter()
         .find(|(area, _)| super::contains(*area, ponto))
-        .map(|(_, n)| *n)
+        .map(|(_, valor)| valor.clone())
 }
 
 /// Seção "Trabalhos" da barra lateral: as visões do Hub com as contagens, sem linha divisória.
@@ -1369,7 +1428,7 @@ pub(super) fn desenhar_fila(
                         .fg(item.situacao.cor(palette))
                         .add_modifier(Modifier::BOLD),
                 );
-                cliques.linhas.push((faixa, indice));
+                cliques.linhas.push((faixa, item.id.clone()));
             }
             Linha::Detalhe(_) => {
                 let (estado, cor) = match vinculo.and_then(|vinculo| vinculo.conversa) {
@@ -1396,7 +1455,7 @@ pub(super) fn desenhar_fila(
                     Style::default().fg(palette.overlay0),
                 );
                 put_right_text(buffer, texto, y, estado, Style::default().fg(cor));
-                cliques.linhas.push((faixa, indice));
+                cliques.linhas.push((faixa, item.id.clone()));
             }
             Linha::Acao(_) if abrindo => {
                 put_text(
@@ -1426,7 +1485,7 @@ pub(super) fn desenhar_fila(
                         .bg(palette.accent)
                         .add_modifier(Modifier::BOLD),
                 );
-                cliques.conversa = Some((botao, indice));
+                cliques.conversa = Some((botao, item.id.clone()));
             }
             Linha::Vazia | Linha::Grupo(..) => {}
         }
@@ -1464,10 +1523,11 @@ impl ClientShellState {
             .atualizar(now, relogio, self.snapshot.as_deref())
     }
 
-    /// A pasta da atividade recebe o foco quando já existe, como na tela web; sem ela, a
-    /// escolha é gravada na estação para a conversa em foco.
-    fn escolher_trabalho(&mut self, indice: usize, outcome: &mut ClientShellInput) {
-        let Some((id, espaco)) = self.trabalhos.marcar(indice) else {
+    /// A pasta da atividade recebe o foco quando já existe, como na tela web. Sem pasta ligada
+    /// pela anotação, a estação decide: foca a pasta que ela conhece ou grava a escolha para a
+    /// conversa em foco.
+    fn escolher_trabalho(&mut self, id: &str, outcome: &mut ClientShellInput) {
+        let Some((id, espaco)) = self.trabalhos.marcar(id) else {
             return;
         };
         match espaco {
@@ -1515,8 +1575,9 @@ impl ClientShellState {
         let fila = &self.hits.trabalhos_fila;
         let conversa = fila
             .conversa
+            .as_ref()
             .filter(|(area, _)| super::contains(*area, ponto))
-            .map(|(_, indice)| indice);
+            .map(|(_, id)| id.clone());
         let linha = alvo(&fila.linhas, ponto);
         let anterior = super::contains(fila.anterior, ponto);
         let proxima = super::contains(fila.proxima, ponto);
@@ -1524,10 +1585,10 @@ impl ClientShellState {
         let maxima = fila.rolagem_maxima;
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                if let Some(indice) = conversa {
-                    self.trabalhos.abrir_conversa(indice);
-                } else if let Some(indice) = linha {
-                    self.escolher_trabalho(indice, outcome);
+                if let Some(id) = conversa {
+                    self.trabalhos.abrir_conversa(&id);
+                } else if let Some(id) = linha {
+                    self.escolher_trabalho(&id, outcome);
                 } else if anterior {
                     self.trabalhos.rolar(-pagina, maxima);
                 } else if proxima {
@@ -1602,7 +1663,7 @@ mod tests {
         // Sem a porta, pedir a conversa vira texto de erro; nada é executado.
         ligado.leitura = interpretar(FILA_DE_TESTE);
         ligado.avaliar_hub(0);
-        ligado.abrir_conversa(0);
+        ligado.abrir_conversa("p1");
         assert!(ligado.aviso.as_ref().is_some_and(|aviso| aviso.erro));
         assert!(ligado.abrindo.is_empty());
 
@@ -1630,6 +1691,20 @@ mod tests {
         let leitura = interpretar(mista).unwrap();
         assert_eq!(leitura.itens.len(), 1);
         assert_eq!(leitura.itens[0].titulo, "ab");
+
+        // Campo de tipo errado derruba só o item dele; o resto da fila continua.
+        let torta = r#"{"versao":1,"estado":"atual","itens":[
+            {"id":7,"tipo":"prazo","grupo":"atividades","situacao":"hoje"},
+            {"id":"y1","tipo":"prazo","grupo":"atividades","situacao":"hoje","novo":null},
+            {"id":"y2","tipo":"prazo","grupo":"atividades","situacao":"hoje","titulo":9},
+            "solto",
+            null,
+            {"id":"y3","tipo":"tarefa","grupo":"atividades","situacao":"futura","titulo":"Fica"}
+        ]}"#;
+        let leitura = interpretar(torta).unwrap();
+        assert_eq!(leitura.itens.len(), 1);
+        assert_eq!(leitura.itens[0].id, "y3");
+        assert_eq!(leitura.itens[0].titulo, "Fica");
 
         assert!(interpretar(r#"{"versao":2,"itens":[]}"#).is_none());
         assert!(interpretar(r#"{"versao":1}"#).is_none());
@@ -1659,7 +1734,11 @@ mod tests {
         assert!(!trabalhos.atualizar(inicio + Duration::from_secs(4), relogio, None));
         assert_eq!(trabalhos.itens().len(), 6);
 
-        std::fs::write(&arquivo, " ".repeat(LIMITE_ARQUIVO as usize + 1)).unwrap();
+        // Acima do limite da estação, o arquivo nem é aberto.
+        {
+            let grande = std::fs::File::create(&arquivo).unwrap();
+            grande.set_len(LIMITE_ARQUIVO + 1).unwrap();
+        }
         assert!(!trabalhos.atualizar(inicio + Duration::from_secs(6), relogio, None));
         assert_eq!(trabalhos.itens().len(), 6);
 
@@ -1667,13 +1746,18 @@ mod tests {
         assert!(!trabalhos.atualizar(inicio + Duration::from_secs(8), relogio, None));
         assert_eq!(trabalhos.itens().len(), 6);
 
-        // Uma leitura nova e válida substitui a anterior.
-        std::fs::write(
-            &arquivo,
-            r#"{"versao":1,"estado":"sem-sessao","lidoEm":null,"itens":[]}"#,
-        )
-        .unwrap();
-        assert!(trabalhos.atualizar(inicio + Duration::from_secs(10), relogio, None));
+        // O que não é arquivo comum no caminho da fila também não é aberto.
+        std::fs::create_dir(&arquivo).unwrap();
+        assert!(!trabalhos.atualizar(inicio + Duration::from_secs(10), relogio, None));
+        assert_eq!(trabalhos.itens().len(), 6);
+        std::fs::remove_dir(&arquivo).unwrap();
+
+        // Uma leitura nova e válida substitui a anterior, mesmo com mais de 2 MiB: o limite é
+        // o da estação.
+        let sem_sessao = r#"{"versao":1,"estado":"sem-sessao","lidoEm":null,"itens":[]}"#;
+        let folga = " ".repeat(3 * 1024 * 1024);
+        std::fs::write(&arquivo, format!("{sem_sessao}{folga}")).unwrap();
+        assert!(trabalhos.atualizar(inicio + Duration::from_secs(12), relogio, None));
         assert_eq!(trabalhos.hub, EstadoHub::SemSessao);
         assert!(trabalhos.itens().is_empty());
         std::fs::remove_dir_all(pasta).unwrap();
@@ -1799,15 +1883,15 @@ mod tests {
         assert_eq!(buffer[(10, 10)].bg, palette.sidebar_bg);
         assert!(!tela.contains('│') && !tela.contains('─'));
 
-        let (id, espaco) = trabalhos.marcar(0).unwrap();
+        let (id, espaco) = trabalhos.marcar("p1").unwrap();
         assert_eq!((id.as_str(), espaco), ("p1", None));
         let mut buffer = Buffer::empty(area);
         let cliques = desenhar_fila(&mut buffer, area, &trabalhos, &palette).unwrap();
         let tela = texto(&buffer);
         assert!(tela.contains("▌Contestação"), "{tela}");
         assert!(tela.contains(" Abrir conversa "), "{tela}");
-        let (botao, indice) = cliques.conversa.unwrap();
-        assert_eq!(indice, 0);
+        let (botao, id) = cliques.conversa.unwrap();
+        assert_eq!(id, "p1");
         assert_eq!(buffer[(botao.x, botao.y)].bg, palette.accent);
         assert_eq!(buffer[(20, botao.y - 2)].bg, palette.active_row_bg);
     }
@@ -1899,6 +1983,92 @@ mod tests {
     }
 
     #[test]
+    fn escolha_sem_pasta_anotada_procura_a_pasta_na_estacao_antes_de_gravar() {
+        fn resposta(saida: &str, sucesso: bool) -> Result<(String, bool), String> {
+            Ok((saida.to_owned(), sucesso))
+        }
+
+        // A estação conhece a pasta da atividade: ela anota, foca e nada é gravado.
+        let mut pedidos = Vec::new();
+        let resultado = selecionar_na_porta("p1", "geral:hoje", |argumentos| {
+            pedidos.push(argumentos.to_vec());
+            resposta(r#"{"espaco": "w3"}"#, true)
+        });
+        assert_eq!(resultado, Ok(None));
+        assert_eq!(pedidos.len(), 1);
+        assert_eq!(pedidos[0], ["abrir", "--item=p1"]);
+
+        // Sem pasta para a atividade, a escolha é gravada para a conversa em foco.
+        let mut pedidos = Vec::new();
+        let resultado = selecionar_na_porta("p1", "geral:hoje", |argumentos| {
+            pedidos.push(argumentos.to_vec());
+            let saida = match argumentos[0].as_str() {
+                "abrir" => r#"{"espaco": null}"#,
+                _ => r#"{"espaco": "w1", "item": "p1"}"#,
+            };
+            resposta(saida, true)
+        });
+        assert_eq!(resultado, Ok(None));
+        assert_eq!(pedidos.len(), 2);
+        assert_eq!(pedidos[0], ["abrir", "--item=p1"]);
+        let gravar = ["selecionar", "--item=p1", "--visao=geral:hoje"];
+        assert_eq!(pedidos[1], gravar);
+
+        // Erro da porta ao procurar a pasta aparece e nada é gravado.
+        let erro = r#"{"erro": "terminal", "codigo": "sem-terminal"}"#;
+        let mut pedidos = Vec::new();
+        let resultado = selecionar_na_porta("p1", "geral:hoje", |argumentos| {
+            pedidos.push(argumentos.to_vec());
+            resposta(erro, false)
+        });
+        assert_eq!(
+            resultado,
+            Err("O terminal do Pretorian não foi encontrado.".into())
+        );
+        assert_eq!(pedidos.len(), 1);
+        let sem_porta = selecionar_na_porta("p1", "geral:hoje", |_| Err("sem porta".to_owned()));
+        assert_eq!(sem_porta, Err("sem porta".into()));
+
+        assert_eq!(pasta_aberta(r#"{"espaco": "w3"}"#, true), Ok(true));
+        assert_eq!(pasta_aberta(r#"{"espaco": null}"#, true), Ok(false));
+        assert!(pasta_aberta("", true).is_err());
+    }
+
+    #[test]
+    fn clique_vale_pelo_identificador_quando_a_fila_muda_de_ordem() {
+        fn fila(primeiro: &str, segundo: &str) -> String {
+            let comum = r#""tipo":"tarefa","grupo":"atividades","situacao":"hoje""#;
+            let itens = format!(r#"{{"id":"{primeiro}",{comum}}},{{"id":"{segundo}",{comum}}}"#);
+            let lido = r#""lidoEm":"2026-12-19T12:00:00Z""#;
+            format!(r#"{{"versao":1,"estado":"atual",{lido},"itens":[{itens}]}}"#)
+        }
+
+        let palette = Palette::pretorian();
+        let mut trabalhos = Trabalhos::para_teste(&fila("a1", "b1"), None);
+        trabalhos.escolher_visao(4);
+        let area = Rect::new(0, 0, 46, 24);
+        let mut buffer = Buffer::empty(area);
+        let cliques = desenhar_fila(&mut buffer, area, &trabalhos, &palette).unwrap();
+        let clicado = cliques.linhas[0].1.clone();
+        assert_eq!(clicado, "a1");
+
+        // Uma leitura nova troca a ordem entre o desenho e o clique.
+        trabalhos.leitura = interpretar(&fila("b1", "a1"));
+        trabalhos.recalcular();
+        let (id, _) = trabalhos.marcar(&clicado).unwrap();
+        assert_eq!(id, "a1");
+        assert_eq!(trabalhos.selecionado.as_deref(), Some("a1"));
+
+        // Trabalho que saiu da fila não é escolhido nem tem conversa pedida.
+        trabalhos.leitura = interpretar(&fila("b1", "c1"));
+        trabalhos.recalcular();
+        assert!(trabalhos.marcar(&clicado).is_none());
+        trabalhos.abrir_conversa(&clicado);
+        assert!(trabalhos.aviso.is_none());
+        assert!(trabalhos.abrindo.is_empty());
+    }
+
+    #[test]
     fn pasta_anotada_liga_o_trabalho_a_conversa_e_empresta_o_titulo() {
         let palette = Palette::pretorian();
         let aguardando = pasta_da_atividade("p1", AgentStatus::Blocked);
@@ -1906,7 +2076,7 @@ mod tests {
         assert_eq!(trabalhos.contagens[0], 1);
         assert_eq!(trabalhos.titulo_do_espaco("ws_1"), Some("Contestação"));
         assert_eq!(trabalhos.titulo_do_espaco("ws_2"), None);
-        let (_, espaco) = trabalhos.marcar(0).unwrap();
+        let (_, espaco) = trabalhos.marcar("p1").unwrap();
         assert_eq!(espaco.as_deref(), Some("ws_1"));
         let area = Rect::new(0, 0, 46, 24);
         let mut buffer = Buffer::empty(area);
