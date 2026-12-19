@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pretørian · trabalho no Herdr</title>
+<script src="./dc-mini.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+@font-face{font-family:'PretorianSimbolos';src:url('https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/NerdFontsSymbolsOnly/SymbolsNerdFontMono-Regular.ttf') format('truetype')}
+.alvo{position:absolute;height:20px;padding:0;border:0;background:transparent;cursor:pointer}
+.alvo:focus-visible{outline:2px solid #8e8c99;outline-offset:-2px}
+</style>
+</helmet>
+<div style="{{raiz}}">
+  <header style="height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 150px 0 86px; box-sizing: border-box; background: #f4f3f5; color: #2b2f3a; border-bottom: 1px solid #dedce1; font: 700 13px -apple-system, 'Segoe UI', sans-serif; position: relative">
+    <span aria-hidden="true" style="position: absolute; left: 16px; top: 14px; display: flex; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 50%; background: #ff5f57"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #febc2e"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #28c840"></span></span>
+    <img src="../pretorian.png" alt="" style="width: 24px; height: 24px; border-radius: 5px">
+    <span>Pretørian</span><span aria-hidden="true" style="width: 2px; height: 18px; margin: 0 10px; background: linear-gradient(180deg, transparent, #8e8c99, transparent)"></span><span>Lamarck Advogados</span>
+  </header>
+  <div style="{{terminal}}">
+    <sc-for list="{{linhas}}" as="l" hint-placeholder-count="37">
+      <div style="white-space: pre; height: 20px; overflow: hidden"><sc-for list="{{l}}" as="x"><span style="{{x.estilo}}">{{x.t}}</span></sc-for></div>
+    </sc-for>
+    <sc-for list="{{alvos}}" as="a" hint-placeholder-count="12">
+      <button class="alvo" aria-label="{{a.rotulo}}" onClick="{{a.acao}}" style="{{a.estilo}}"></button>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["escuro","claro"],"default":"escuro"},"fonte":{"editor":"enum","options":["Roboto Mono","JetBrains Mono"],"default":"Roboto Mono"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  state = { t: 0, aberto: { atividades: true, compromissos: false }, visao: 'atividades:prazos', item: 'p1', desde: 0 };
+  componentDidMount() {
+    this.mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.id = setInterval(() => { if (!this.mq.matches) this.setState({ t: this.state.t + 1 }); }, 100);
+  }
+  componentWillUnmount() { clearInterval(this.id); }
+  renderVals() {
+    const quieto = !this.mq || this.mq.matches;
+    const { t, aberto, visao, item, desde } = this.state;
+    const escuro = (this.props.tema ?? 'escuro') === 'escuro';
+    const fonte = (this.props.fonte ?? 'Roboto Mono') === 'JetBrains Mono' ? "'JetBrains Mono'" : "'Roboto Mono'";
+    const K = escuro
+      ? { fundo: '#111014', lateral: '#18171c', painel: '#141317', sel: '#2a2731', selFila: '#221f28', ink: '#f5f4f7', texto: '#e2dfe8', sub: '#b5b1bf', fraco: '#8b8796', linha: '#2c2a33', ok: '#7ee2a8', av: '#f5c26b', erro: '#f28b82', acento: '#d0cdd7', inv: '#111014', chip: '#24212a', previa: '#1f1b14' }
+      : { fundo: '#ffffff', lateral: '#f4f3f6', painel: '#fafafb', sel: '#e8e5ee', selFila: '#f3f1f6', ink: '#18171c', texto: '#2b2a32', sub: '#55525f', fraco: '#6f6c7a', linha: '#dedce4', ok: '#2f7d55', av: '#9a6410', erro: '#a1514c', acento: '#3b3943', inv: '#ffffff', chip: '#efedf3', previa: '#fbf7ef' };
+    const COLS = 164, ROWS = 37, SB = 28, DIV = 94, CEL = 7.8;
+    const g = [];
+    for (let r = 0; r < ROWS; r++) { const row = []; for (let c = 0; c < COLS; c++) row.push({ c: ' ', f: K.texto, b: c < SB || r < 2 ? K.lateral : c < DIV ? K.painel : K.fundo, w: 0 }); g.push(row); }
+    const put = (r, c, s, f, b, w) => { Array.from(s).forEach((ch, i) => { const x = g[r] && g[r][c + i]; if (!x) return; x.c = ch; if (f) x.f = f; if (b) x.b = b; if (w) x.w = w; }); };
+    const fundo = (r, c0, c1, b) => { for (let c = c0; c <= c1; c++) if (g[r] && g[r][c]) g[r][c].b = b; };
+    const dir = (r, cFim, s, f, b, w) => put(r, cFim - Array.from(s).length + 1, s, f, b, w);
+    const corte = (s, n) => Array.from(s).length > n ? Array.from(s).slice(0, n - 1).join('') + '…' : s;
+    const alvos = [];
+    const alvo = (r, c0, c1, rotulo, acao) => alvos.push({ rotulo, acao, estilo: 'left:' + (c0 * CEL) + 'px;top:' + (r * 20) + 'px;width:' + ((c1 - c0 + 1) * CEL) + 'px' });
+
+    const TIPO = { prazo: 'Prazo', tarefa: 'Tarefa', acomp: 'Acompanhamento', reuniao: 'Reunião', audiencia: 'Audiência', pericia: 'Perícia' };
+    const ITENS = [
+      { id: 'p1', tipo: 'prazo', g: 'atividades', titulo: 'Contestação', sit: 'atrasada', data: 'fatal 18/12', novo: false },
+      { id: 'p2', tipo: 'prazo', g: 'atividades', titulo: 'Recurso inominado', sit: 'hoje', data: 'fatal 19/12', novo: true },
+      { id: 'p3', tipo: 'prazo', g: 'atividades', titulo: 'Réplica', sit: 'semana', data: 'ideal 22/12', novo: false },
+      { id: 'p4', tipo: 'prazo', g: 'atividades', titulo: 'Manifestação sobre laudo', sit: 'futura', data: 'ideal 08/01', novo: false },
+      { id: 't1', tipo: 'tarefa', g: 'atividades', titulo: 'Montar pasta de provas', sit: 'atrasada', data: '17/12', novo: false },
+      { id: 't2', tipo: 'tarefa', g: 'atividades', titulo: 'Pedir CNIS no Meu INSS', sit: 'hoje', data: 'hoje', novo: true },
+      { id: 't3', tipo: 'tarefa', g: 'atividades', titulo: 'Conferir procuração', sit: 'semana', data: '21/12', novo: false },
+      { id: 'a1', tipo: 'acomp', g: 'atividades', titulo: 'Aguardar decisão do INSS', sit: 'semana', data: 'checar 23/12', novo: false },
+      { id: 'a2', tipo: 'acomp', g: 'atividades', titulo: 'Perícia marcada', sit: 'futura', data: 'checar 06/01', novo: false },
+      { id: 'r1', tipo: 'reuniao', g: 'compromissos', titulo: 'Reunião de alinhamento', sit: 'hoje', data: '15:30', novo: true },
+      { id: 'u1', tipo: 'audiencia', g: 'compromissos', titulo: 'Audiência de instrução', sit: 'semana', data: '22/12 09:00', novo: false },
+      { id: 'e1', tipo: 'pericia', g: 'compromissos', titulo: 'Perícia judicial', sit: 'futura', data: '09/01 08:00', novo: false },
+    ];
+    const CHAT = { p1: 'aguardando', p2: 'trabalhando', t2: 'trabalhando', a1: 'aguardando', u1: 'trabalhando' };
+    const ABAS = { p1: ['redação', 'pesquisa'], p2: ['recurso'], t2: ['meu inss'], a1: ['andamento'], u1: ['preparação', 'testemunhas'] };
+    const VIS = {
+      'geral:aguardando': ['Visão geral', 'Aguardando você', (i) => CHAT[i.id] === 'aguardando'],
+      'geral:entrada': ['Visão geral', 'Entrada', (i) => i.novo],
+      'geral:hoje': ['Visão geral', 'Hoje', (i) => i.sit === 'hoje'],
+      'geral:atrasadas': ['Visão geral', 'Atrasadas', (i) => i.sit === 'atrasada'],
+      'atividades': ['Atividades', 'Todas', (i) => i.g === 'atividades'],
+      'atividades:tarefas': ['Atividades', 'Tarefas', (i) => i.tipo === 'tarefa'],
+      'atividades:prazos': ['Atividades', 'Prazos', (i) => i.tipo === 'prazo'],
+      'atividades:acompanhamentos': ['Atividades', 'Acompanhamentos', (i) => i.tipo === 'acomp'],
+      'compromissos': ['Compromissos', 'Todos', (i) => i.g === 'compromissos'],
+      'compromissos:reunioes': ['Compromissos', 'Reuniões', (i) => i.tipo === 'reuniao'],
+      'compromissos:audiencias': ['Compromissos', 'Audiências', (i) => i.tipo === 'audiencia'],
+      'compromissos:pericias': ['Compromissos', 'Perícias', (i) => i.tipo === 'pericia'],
+    };
+    const I = (h) => String.fromCodePoint(parseInt(h, 16));
+    const IC = { 'geral:aguardando': I('f0a04'), 'geral:entrada': I('f0687'), 'geral:hoje': I('f00f6'), 'geral:atrasadas': I('f0020'), 'atividades': I('f0279'), 'atividades:tarefas': I('f0135'), 'atividades:prazos': I('f0a31'), 'atividades:acompanhamentos': I('f06d0'), 'compromissos': I('f00ef'), 'compromissos:reunioes': I('f0849'), 'compromissos:audiencias': I('f029b'), 'compromissos:pericias': I('f04d9') };
+    const ICT = { prazo: IC['atividades:prazos'], tarefa: IC['atividades:tarefas'], acomp: IC['atividades:acompanhamentos'], reuniao: IC['compromissos:reunioes'], audiencia: IC['compromissos:audiencias'], pericia: IC['compromissos:pericias'] };
+    const ARTE = ["0453133000000000000000000000000000000000000066000000000000000000", "0595008920000000000000000200000000000000000067000000000000000000", "0595006951230230011210026911000212000122032123000112000123023100", "0595019810993560570095009900059105920397464099007505920298206920", "0596121000990003951146009900398003990297000099002105950198004950", "0595000000990004950000009900497101990297000099004404950198004950", "0596000000990000994113009900199103960297000099059304950198004950", "0565100002662000157640004741014415300365100266216731662366104650"];
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mistura = (a, b, k) => { const x = hex(a), y = hex(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
+    const corSit = { atrasada: K.erro, hoje: K.av, semana: K.sub, futura: K.fraco };
+    const ir = (id) => () => { const l = ITENS.filter(VIS[id][2]); this.setState({ visao: id, item: l[0] ? l[0].id : item, desde: this.state.t }); };
+
+    // Barra lateral do Herdr: trabalhos do Hub.
+    put(0, 1, 'Pretørian', K.ink, null, 1);
+    put(1, 1, 'Lamarck Advogados', K.fraco);
+    let r = 3;
+    const linhaNav = (id, recuo) => {
+      const l = ITENS.filter(VIS[id][2]);
+      const ativo = visao === id;
+      if (ativo) { fundo(r, 0, SB - 2, K.sel); put(r, 0, '▌', K.acento); }
+      put(r, recuo, IC[id], ativo ? K.ink : K.fraco);
+      put(r, recuo + 2, VIS[id][1], ativo ? K.ink : K.sub, null, ativo ? 1 : 0);
+      const conta = String(l.length);
+      const cor = id === 'geral:aguardando' ? K.av : (id === 'geral:atrasadas' || l.some((i) => i.sit === 'atrasada')) && id !== 'geral:entrada' && id !== 'geral:hoje' ? K.erro : K.fraco;
+      dir(r, SB - 3, conta, cor, null, cor === K.fraco ? 0 : 1);
+      alvo(r, 0, SB - 2, VIS[id][0] + ' · ' + VIS[id][1], ir(id));
+      r++;
+    };
+    r++; put(r, 1, 'VISÃO GERAL', K.fraco, null, 1); r++;
+    ['geral:aguardando', 'geral:entrada', 'geral:hoje', 'geral:atrasadas'].forEach((id) => linhaNav(id, 3));
+    [['atividades', 'ATIVIDADES', ['atividades', 'atividades:tarefas', 'atividades:prazos', 'atividades:acompanhamentos']], ['compromissos', 'COMPROMISSOS', ['compromissos', 'compromissos:reunioes', 'compromissos:audiencias', 'compromissos:pericias']]].forEach(([chave, nome, ids]) => {
+      r++;
+      const ab = aberto[chave];
+      put(r, 1, ab ? I('f0140') : I('f0142'), K.fraco); put(r, 3, nome, K.fraco, null, 1);
+      dir(r, SB - 3, String(ITENS.filter(VIS[chave][2]).length), K.fraco);
+      alvo(r, 0, SB - 2, (ab ? 'Fechar ' : 'Abrir ') + nome.toLowerCase(), () => this.setState({ aberto: Object.assign({}, aberto, { [chave]: !ab }) }));
+      r++;
+      if (ab) ids.forEach((id) => linhaNav(id, 3));
+    });
+    const livre = item === 'livre';
+    if (livre) { fundo(ROWS - 2, 0, SB - 2, K.sel); put(ROWS - 2, 0, '▌', K.acento); }
+    put(ROWS - 2, 3, I('f0ede'), livre ? K.ink : K.fraco); put(ROWS - 2, 5, 'Conversa livre', livre ? K.ink : K.sub, null, livre ? 1 : 0);
+    alvo(ROWS - 2, 0, SB - 2, 'Conversa livre', () => this.setState({ item: 'livre', desde: this.state.t }));
+    put(ROWS - 1, 1, I('f030c') + ' ⌃b atalhos  ' + I('f0625') + ' ajuda', K.fraco);
+
+    // Abas: os chats da atividade selecionada.
+    const lista = ITENS.filter(VIS[visao][2]);
+    const atual = ITENS.find((i) => i.id === item) || lista[0] || ITENS[0];
+    const abas = livre ? ['conversa livre'] : ABAS[atual.id] || [];
+    let c = SB + 1;
+    abas.forEach((nome, i) => {
+      const s = ' ' + (i + 1) + ' ' + nome + ' ';
+      put(0, c, s, i === 0 ? K.inv : K.sub, i === 0 ? K.acento : K.chip, i === 0 ? 1 : 0);
+      c += Array.from(s).length + 1;
+    });
+    put(0, c, abas.length ? '+ chat' : '+ abrir chat nesta atividade', K.fraco);
+    const pontoVivo = quieto || t % 20 < 14 ? K.ok : K.linha;
+    dir(0, COLS - 2, 'Hub ao vivo', K.fraco); put(0, COLS - 15, I('f0003'), pontoVivo);
+
+    // Painel da fila (programa do Pretorian num painel do Herdr).
+    const F = SB + 2, FIM = DIV - 2;
+    put(3, F, VIS[visao][0].toUpperCase(), K.fraco, null, 1);
+    put(4, F, VIS[visao][1], K.ink, null, 1);
+    const atrasados = lista.filter((i) => i.sit === 'atrasada').length;
+    dir(4, FIM, lista.length + (lista.length === 1 ? ' aberto' : ' abertos') + (atrasados ? ' · ' + atrasados + ' atrasado' : ''), K.fraco);
+    const e = quieto ? 999 : t - desde;
+    let y = 7, k = 0;
+    const ROT = { atrasada: 'ATRASADA', hoje: 'HOJE', semana: 'NESTA SEMANA', futura: 'FUTURA' };
+    ['atrasada', 'hoje', 'semana', 'futura'].forEach((sit) => {
+      const its = lista.filter((i) => i.sit === sit);
+      if (!its.length) return;
+      put(y, F, ROT[sit] + ' · ' + its.length, corSit[sit], null, 1); y++;
+      its.forEach((i) => {
+        const sel = !livre && i.id === atual.id;
+        const surgiu = e > k * 2; k++;
+        if (sel) { fundo(y, F - 1, FIM, K.selFila); fundo(y + 1, F - 1, FIM, K.selFila); put(y, F - 1, '▌', K.acento); put(y + 1, F - 1, '▌', K.acento); }
+        if (surgiu) {
+          put(y, F + 1, ICT[i.tipo], corSit[sit]); put(y, F + 3, corte(i.titulo, 34), K.ink, null, sel ? 1 : 0);
+          dir(y, FIM, i.data, corSit[sit], null, 1);
+          put(y + 1, F + 3, TIPO[i.tipo] + ' · [cliente]', K.fraco);
+          if (CHAT[i.id] === 'aguardando') dir(y + 1, FIM, '◆ aguardando você', K.av);
+          if (CHAT[i.id] === 'trabalhando') dir(y + 1, FIM, (quieto ? '●' : '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[t % 10]) + ' agente trabalhando', K.ok);
+        }
+        alvo(y, F - 1, FIM, i.titulo + ' · ' + i.data, () => this.setState({ item: i.id, desde: this.state.t }));
+        alvo(y + 1, F - 1, FIM, i.titulo + ', detalhes', () => this.setState({ item: i.id, desde: this.state.t }));
+        y += 3;
+      });
+    });
+
+    // Painel do chat da atividade.
+    const A = DIV + 2, AF = COLS - 2;
+    const PASSOS = {
+      prazo: ['ler o processo no Projuris', 'reunir fatos e provas', 'escolher o modelo no Ogma', 'redigir a peça pelo Ogma'],
+      tarefa: ['abrir o Meu INSS com a pessoa', 'baixar o documento', 'conferir o conteúdo', 'anexar ao caso'],
+      acomp: ['consultar o andamento', 'comparar com a última checagem', 'resumir o que mudou', 'preparar o registro'],
+      reuniao: ['conferir a pauta', 'resumir o caso', 'listar pendências', 'preparar o lembrete'],
+      audiencia: ['conferir a pauta', 'resumir o caso', 'listar testemunhas e provas', 'preparar o lembrete'],
+      pericia: ['conferir data e local', 'reunir laudos e exames', 'orientar o cliente', 'preparar o lembrete'],
+    };
+    const ACAO = { prazo: 'gerar a peça no Ogma e anexar ao caso', tarefa: 'anexar o documento ao caso no Projuris', acomp: 'registrar o acompanhamento no Projuris', reuniao: 'enviar o lembrete ao cliente pelo DigiSac', audiencia: 'enviar o lembrete ao cliente pelo DigiSac', pericia: 'enviar a orientação ao cliente pelo DigiSac' };
+    const desenhaArte = (y0) => {
+      const varre = quieto ? -99 : (t * 1.6) % 110 - 20;
+      ARTE.forEach((l, rr) => Array.from(l).forEach((d, cc) => {
+        const n = +d; if (!n) return;
+        const brilho = Math.max(0, 1 - Math.abs(cc - rr * 1.2 - varre) / 6);
+        const cor = mistura(mistura(K.linha, K.ink, Math.min(1, n / 7)), escuro ? '#ffffff' : K.acento, brilho * 0.9);
+        put(y0 + rr, A + 1 + cc, ' .:-=+*#%@'[n], cor, null, n > 6 ? 1 : 0);
+      }));
+    };
+    if (livre) {
+      desenhaArte(4);
+      put(14, A + 1, 'Conversa livre', K.ink, null, 1);
+      put(15, A + 1, 'Pergunte qualquer coisa. Se virar trabalho, o agente propõe a atividade no Hub.', K.fraco);
+      put(17, A + 1, '›', K.acento, null, 1); put(17, A + 3, ' ', K.inv, quieto || t % 10 < 6 ? K.ink : K.fundo);
+    } else {
+    put(3, A, ICT[atual.tipo], corSit[atual.sit]); put(3, A + 2, atual.titulo, K.ink, null, 1);
+    put(4, A + 2, TIPO[atual.tipo] + ' · [cliente] · ', K.fraco); put(4, A + 2 + Array.from(TIPO[atual.tipo] + ' · [cliente] · ').length, atual.data, corSit[atual.sit], null, 1);
+    if (!abas.length) {
+      desenhaArte(7);
+      put(17, A + 1, 'Esta atividade ainda não tem chat.', K.ink, null, 1);
+      put(18, A + 1, 'Abra um em ', K.fraco); put(18, A + 12, I('f0415') + ' chat', K.texto, null, 1); put(18, A + 19, 'e o agente já nasce sabendo qual é a atividade.', K.fraco);
+    } else {
+      const passos = PASSOS[atual.tipo];
+      const pronto = e > 12 * passos.length;
+      put(6, A, '● ', pronto ? K.av : K.ok); put(6, A + 2, I('f167a') + ' claude', K.ink, null, 1); put(6, A + 11, pronto ? '· aguardando você' : '· trabalhando', K.fraco); 
+      put(8, A, '› ', K.acento, null, 1); put(8, A + 2, 'vamos resolver esta atividade', K.texto);
+      passos.forEach((p, i) => {
+        const feito = e > 12 * (i + 1), agora = !feito && e > 12 * i;
+        put(10 + i, A + 1, feito ? '✓' : agora ? '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[t % 10] : '○', feito ? K.ok : agora ? K.ink : K.fraco, null, 1);
+        put(10 + i, A + 3, p, feito ? K.sub : agora ? K.ink : K.fraco);
+      });
+      const prog = Math.min(1, e / (12 * passos.length));
+      const P1 = AF - 6, cheio = A + Math.round((P1 - A) * prog), brilho = quieto ? -99 : A + (t % (P1 - A + 10));
+      for (let cc = A; cc <= P1; cc++) put(15, cc, '━', cc <= cheio ? (Math.abs(cc - brilho) < 2 ? K.ink : K.acento) : K.linha);
+      dir(15, AF, Math.round(prog * 100) + '%', K.sub, null, 1);
+      if (pronto) {
+        for (let yy = 17; yy <= 22; yy++) { fundo(yy, A, AF, K.previa); put(yy, A, '▌', K.av); }
+        put(18, A + 2, I('f0cc8') + ' prévia', K.av, null, 1); put(18, A + 12, ACAO[atual.tipo], K.ink, null, 1);
+        put(19, A + 4, 'Atividade', K.fraco); put(19, A + 15, atual.titulo + ' · ' + atual.data, K.texto);
+        put(21, A + 4, ' s ', K.inv, K.acento, 1); put(21, A + 8, 'confirmar', K.texto);
+        put(21, A + 20, ' n ', K.ink, K.linha, 1); put(21, A + 24, 'descartar', K.texto);
+      } else {
+        const msg = 'trabalhando na atividade da tela: ' + atual.titulo.toLowerCase();
+        const n = Math.max(0, Math.min(Array.from(msg).length, (e - 1) * 3));
+        put(17, A + 1, Array.from(msg).slice(0, n).join(''), K.fraco);
+      }
+      put(24, A, '›', K.acento, null, 1);
+      put(24, A + 2, ' ', K.inv, quieto || t % 10 < 6 ? K.ink : K.fundo);
+    }
+    }
+    fundo(ROWS - 1, SB, COLS - 1, K.lateral);
+    put(ROWS - 1, SB + 1, livre ? ' CONVERSA LIVRE ' : ' ' + TIPO[atual.tipo].toUpperCase() + ' · ' + atual.titulo.toUpperCase() + ' ', K.ink, K.sel, 1);
+    dir(ROWS - 1, COLS - 2, 'nεαd.tεch │ v. [versão]', K.fraco);
+
+    // O xterm com o complemento WebGL desenha linhas e blocos contínuos; aqui o mesmo efeito vem de gradientes.
+    const faixa = (dir, a0, a1) => (cor) => 'linear-gradient(' + dir + ',transparent ' + a0 + ',' + cor + ' ' + a0 + ',' + cor + ' ' + a1 + ',transparent ' + a1 + ')';
+    const LINHA = { '│': faixa('90deg', '3.4px', '4.4px'), '─': faixa('180deg', '9.5px', '10.5px'), '━': faixa('180deg', '9px', '11px'), '▌': faixa('90deg', '0px', '3.9px') };
+    const linhas = g.map((row) => {
+      const runs = [];
+      row.forEach((x) => {
+        const lin = LINHA[x.c];
+        const icone = x.c.codePointAt(0) >= 0xe000;
+        const estilo = (icone ? 'position:relative;z-index:1;overflow:visible;' : '') + 'display:inline-block;height:20px;vertical-align:top;font-weight:' + (x.w ? 700 : 400) + (lin
+          ? ';color:transparent;background:' + lin(x.f) + ',' + x.b + ';background-size:' + CEL + 'px 20px'
+          : ';color:' + x.f + ';background:' + x.b);
+        const ult = runs[runs.length - 1];
+        if (ult && ult.estilo === estilo && !icone) { ult.t += x.c; ult.n++; } else runs.push({ t: x.c, estilo, n: 1 });
+      });
+      return runs.map((u) => ({ t: u.t, estilo: u.estilo + ';width:' + (u.n * CEL) + 'px' }));
+    });
+    return {
+      linhas, alvos,
+      raiz: 'width:1280px;height:800px;overflow:hidden;border-radius:12px;background:' + K.fundo + ';box-shadow:inset 0 0 0 1px rgba(33,31,38,.12)',
+      terminal: 'position:relative;height:760px;overflow:hidden;font:400 13px/20px ' + fonte + ", 'PretorianSimbolos', monospace;background:" + K.fundo,
+    };
+  }
+}
+</script>
+</body>
+</html>
