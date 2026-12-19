@@ -90,6 +90,7 @@ impl ClientShellState {
             dragged_workspace_id: None,
             workspace_drop_indicator_row: None,
             janela_secundaria: None,
+            trabalhos: self.trabalhos.visivel(),
         };
         if let Some(snapshot) = local_snapshot {
             render::render_sidebar(
@@ -269,6 +270,7 @@ impl ClientShellState {
                     .arranjo
                     .lado_a_lado()
                     .map(|_| rotulo_secundaria.as_deref()),
+                trabalhos: self.trabalhos.visivel(),
             },
         );
         self.hits.panes = surface
@@ -504,9 +506,14 @@ impl ClientShellState {
             let mut composed = frame.to_ratatui_buffer()?;
             let palette = &self.config.palette;
             if !layout.apoio.is_empty() {
-                let apoio =
-                    render::render_apoio(&mut composed, layout.apoio, &self.arranjo, palette)
-                        .unwrap_or_default();
+                let apoio = render::render_apoio(
+                    &mut composed,
+                    layout.apoio,
+                    &self.arranjo,
+                    self.trabalhos.visivel(),
+                    palette,
+                )
+                .unwrap_or_default();
                 occlusion.cover(layout.apoio);
                 self.hits.apoio_area = apoio.area;
                 self.hits.apoio_rows = apoio.lembretes_rows;
@@ -516,6 +523,7 @@ impl ClientShellState {
                 self.hits.apoio_por_pagina = apoio.lembretes_por_pagina;
                 self.hits.apoio_abas = apoio.apoio_abas;
                 self.hits.apoio_rolar = apoio.apoio_rolar;
+                self.hits.trabalhos_fila = apoio.trabalhos;
             }
             // Arranjos divididos: separador, barra de abas da secundária e, sem pasta, o convite.
             self.hits.abas_secundaria.clear();

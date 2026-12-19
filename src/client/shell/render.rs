@@ -255,6 +255,8 @@ pub(super) struct ShellRenderState<'a> {
     pub(super) workspace_drop_indicator_row: Option<u16>,
     /// Arranjos divididos: a barra ganha embaixo a seção da janela secundária.
     pub(super) janela_secundaria: Option<Option<&'a str>>,
+    /// Trabalhos do Hub, quando a estação oferece a fila.
+    pub(super) trabalhos: Option<&'a super::trabalhos::Trabalhos>,
 }
 
 pub(super) fn render_shell(
@@ -352,6 +354,7 @@ pub(super) fn render_shell(
         hits.agent_scrollbar = Rect::default();
         hits.agent_sort_toggle = Rect::default();
         hits.new_workspace = Rect::default();
+        hits.trabalhos_secao = Default::default();
         hits.machines.clear();
         hits.workspaces.clear();
         hits.agents.clear();
