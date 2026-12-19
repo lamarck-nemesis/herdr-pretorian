@@ -16,7 +16,8 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 const FILA_ENV: &str = "PRETORIAN_TRABALHOS_FILA";
@@ -161,9 +162,9 @@ impl EstadoHub {
             Self::Recusado => {
                 Some("Sua conta não tem acesso à Área de Trabalho do Hub neste ambiente.")
             }
-            Self::Desatualizado => Some(
-                "O Hub não respondeu às últimas leituras. A lista abaixo é a última recebida.",
-            ),
+            Self::Desatualizado => {
+                Some("O Hub não respondeu às últimas leituras. A lista abaixo é a última recebida.")
+            }
             Self::Atual | Self::SemLeitura => None,
         }
     }
@@ -376,8 +377,10 @@ const fn visao(id: &'static str, grupo: Grupo, rotulo: &'static str, filtro: Fil
     }
 }
 
+const TOTAL_VISOES: usize = 12;
+
 /// As visões do trilho do Hub, as mesmas da tela web da estação e na mesma ordem.
-const VISOES: [Visao; 12] = [
+static VISOES: [Visao; TOTAL_VISOES] = [
     visao(
         "geral:aguardando",
         Grupo::Geral,
@@ -482,6 +485,13 @@ struct Resposta {
     resultado: Result<Option<String>, String>,
 }
 
+/// As threads que chamam a porta deixam a resposta aqui; o tique recolhe.
+type Respostas = Arc<Mutex<Vec<Resposta>>>;
+
+fn trancar(respostas: &Mutex<Vec<Resposta>>) -> MutexGuard<'_, Vec<Resposta>> {
+    respostas.lock().unwrap_or_else(|erro| erro.into_inner())
+}
+
 /// Retângulos de clique da seção da barra lateral.
 #[derive(Default)]
 pub(super) struct CliquesSecao {
@@ -544,11 +554,10 @@ pub(super) struct Trabalhos {
     /// Trabalhos com pedido de conversa em andamento na porta.
     abrindo: Vec<String>,
     aviso: Option<Aviso>,
-    contagens: [usize; VISOES.len()],
-    atrasados: [bool; VISOES.len()],
+    contagens: [usize; TOTAL_VISOES],
+    atrasados: [bool; TOTAL_VISOES],
     linhas: Vec<Linha>,
-    envio: Sender<Resposta>,
-    recebimento: Receiver<Resposta>,
+    respostas: Respostas,
     selecoes: Option<Sender<Vec<String>>>,
 }
 
@@ -575,7 +584,6 @@ impl Trabalhos {
     }
 
     fn novo(arquivo: Option<PathBuf>, porta: Option<Porta>) -> Self {
-        let (envio, recebimento) = channel();
         Self {
             arquivo,
             porta,
@@ -592,11 +600,10 @@ impl Trabalhos {
             rolagem: 0,
             abrindo: Vec::new(),
             aviso: None,
-            contagens: [0; VISOES.len()],
-            atrasados: [false; VISOES.len()],
+            contagens: [0; TOTAL_VISOES],
+            atrasados: [false; TOTAL_VISOES],
             linhas: Vec::new(),
-            envio,
-            recebimento,
+            respostas: Respostas::default(),
             selecoes: None,
         }
     }
@@ -783,8 +790,8 @@ impl Trabalhos {
     /// Contagens das visões, títulos das pastas anotadas e linhas da fila da visão escolhida,
     /// agrupadas por situação. Fica pronto aqui para o desenho só ler.
     fn recalcular(&mut self) {
-        let mut contagens = [0; VISOES.len()];
-        let mut atrasados = [false; VISOES.len()];
+        let mut contagens = [0; TOTAL_VISOES];
+        let mut atrasados = [false; TOTAL_VISOES];
         let mut na_visao = Vec::new();
         let mut titulos = HashMap::new();
         for (indice, item) in self.itens().iter().enumerate() {
@@ -831,7 +838,8 @@ impl Trabalhos {
 
     fn receber_respostas(&mut self) -> bool {
         let mut mudou = false;
-        while let Ok(resposta) = self.recebimento.try_recv() {
+        let recebidas = std::mem::take(&mut *trancar(&self.respostas));
+        for resposta in recebidas {
             if let Some(item) = resposta.conversa.as_ref() {
                 self.abrindo.retain(|outro| outro != item);
                 mudou = true;
@@ -887,20 +895,18 @@ impl Trabalhos {
         };
         if self.selecoes.is_none() {
             let (pedidos, recebidos) = channel::<Vec<String>>();
-            let envio = self.envio.clone();
+            let respostas = Arc::clone(&self.respostas);
+            // O laço termina quando o terminal fecha e o lado de envio some.
             std::thread::spawn(move || {
                 while let Ok(mut argumentos) = recebidos.recv() {
                     while let Ok(mais_novo) = recebidos.try_recv() {
                         argumentos = mais_novo;
                     }
                     let resultado = executar(&porta, &argumentos, ESPERA_SELECAO);
-                    let resposta = Resposta {
+                    trancar(&respostas).push(Resposta {
                         conversa: None,
                         resultado,
-                    };
-                    if envio.send(resposta).is_err() {
-                        break;
-                    }
+                    });
                 }
             });
             self.selecoes = Some(pedidos);
@@ -935,11 +941,11 @@ impl Trabalhos {
         };
         self.aviso = None;
         self.abrindo.push(id.clone());
-        let envio = self.envio.clone();
+        let respostas = Arc::clone(&self.respostas);
         std::thread::spawn(move || {
             let argumentos = ["chat".to_owned(), format!("--item={id}")];
             let resultado = executar(&porta, &argumentos, ESPERA_CONVERSA);
-            let _ = envio.send(Resposta {
+            trancar(&respostas).push(Resposta {
                 conversa: Some(id),
                 resultado,
             });
@@ -1851,7 +1857,7 @@ mod tests {
             conversa: None,
             resultado: interpretar_resposta(&format!(r#"{{"erro": "{erro}"}}"#), false),
         };
-        trabalhos.envio.send(resposta).unwrap();
+        trancar(&trabalhos.respostas).push(resposta);
         assert!(trabalhos.receber_respostas());
         let tela = desenhar(&trabalhos);
         assert!(tela.contains(erro), "{tela}");
@@ -1882,7 +1888,9 @@ mod tests {
         assert!(interpretar_resposta("", true).is_err());
         assert_eq!(
             interpretar_resposta(r#"{"espaco": "w1", "pedido": "sem-instrucao"}"#, true),
-            Ok(Some("A conversa abriu, mas o pedido inicial não chegou ao agente.".into()))
+            Ok(Some(
+                "A conversa abriu, mas o pedido inicial não chegou ao agente.".into()
+            ))
         );
         assert_eq!(
             interpretar_resposta(r#"{"espaco": "w1", "pedido": "ok"}"#, true),
