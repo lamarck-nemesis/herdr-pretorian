@@ -256,7 +256,13 @@ light_name = "lattee"
     fn temas_removidos_nao_sao_validos() {
         assert_eq!(
             THEME_NAMES,
-            ["pretorian", "pretorian-perola", "pretorian-escuro", "pink", "zendataops"]
+            [
+                "pretorian",
+                "pretorian-perola",
+                "pretorian-escuro",
+                "pink",
+                "zendataops"
+            ]
         );
         for name in [
             "catppuccin",
