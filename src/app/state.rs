@@ -126,13 +126,14 @@ impl Palette {
         }
     }
 
-    /// Nos temas Pretorian, Pink e ZenDataOps os painéis usam fundo e texto próprios, independentes do terminal
-    /// hospedeiro. Sem isso, foot, Windows Terminal (WSL) e qualquer terminal escuro mostram a
-    /// barra lateral clara ao lado de painéis escuros. Devolve `(texto, fundo)` quando vale.
+    /// Nos temas Pretorian, Pretorian escuro, Pink e ZenDataOps os painéis usam fundo e texto
+    /// próprios, independentes do terminal hospedeiro. Sem isso, foot, Windows Terminal (WSL) e
+    /// qualquer terminal de outra cor mostram a barra lateral num tom e os painéis em outro.
+    /// Devolve `(texto, fundo)` quando vale.
     pub fn cores_paineis_fixas(&self, theme_name: &str) -> Option<(RgbColor, RgbColor)> {
         if !matches!(
             crate::config::canonical_theme_name(theme_name),
-            Some("pretorian" | "pink" | "zendataops")
+            Some("pretorian" | "pretorian-escuro" | "pink" | "zendataops")
         ) {
             return None;
         }
@@ -175,6 +176,33 @@ impl Palette {
             blue: Color::Rgb(70, 76, 101),
             teal: Color::Rgb(104, 108, 117),
             peach: Color::Rgb(104, 108, 117),
+        }
+    }
+
+    /// Pretorian escuro — a tela dos trabalhos do Hub em Windows e WSL, com os tons de
+    /// `assets/pretorian/telas/tela-ascii.html`. Superfície lisa: as áreas se separam pelo tom
+    /// do fundo, e a linha divisória tem a cor da barra, como no tema claro.
+    pub fn pretorian_escuro() -> Self {
+        Self {
+            accent: Color::Rgb(208, 205, 215),
+            panel_bg: Color::Rgb(17, 16, 20),
+            sidebar_bg: Color::Rgb(24, 23, 28),
+            active_row_bg: Color::Rgb(34, 31, 40),
+            selection_bg: Color::Rgb(42, 39, 49),
+            surface0: Color::Rgb(36, 33, 42),
+            surface1: Color::Rgb(44, 42, 51),
+            surface_dim: Color::Rgb(24, 23, 28),
+            overlay0: Color::Rgb(139, 135, 150),
+            overlay1: Color::Rgb(181, 177, 191),
+            text: Color::Rgb(226, 223, 232),
+            subtext0: Color::Rgb(181, 177, 191),
+            mauve: Color::Rgb(208, 205, 215),
+            green: Color::Rgb(126, 226, 168),
+            yellow: Color::Rgb(245, 194, 107),
+            red: Color::Rgb(242, 139, 130),
+            blue: Color::Rgb(208, 205, 215),
+            teal: Color::Rgb(181, 177, 191),
+            peach: Color::Rgb(245, 194, 107),
         }
     }
 
@@ -258,6 +286,7 @@ impl Palette {
     pub fn from_name(name: &str) -> Option<Self> {
         match crate::config::canonical_theme_name(name)? {
             "pretorian" => Some(Self::pretorian()),
+            "pretorian-escuro" => Some(Self::pretorian_escuro()),
             "pink" => Some(Self::pink()),
             "zendataops" => Some(Self::zendataops()),
             _ => None,
@@ -1101,6 +1130,29 @@ mod tests {
         let mut transparente = Palette::pretorian();
         transparente.panel_bg = Color::Reset;
         assert!(transparente.cores_paineis_fixas("pretorian").is_none());
+    }
+
+    #[test]
+    fn paleta_escura_do_pretorian_resolve_pelo_nome_e_pelo_apelido() {
+        let escura = Palette::pretorian_escuro();
+        for nome in ["pretorian-escuro", "Pretorian Escuro", "escuro"] {
+            assert_eq!(Palette::from_name(nome).as_ref(), Some(&escura), "{nome}");
+        }
+        let (texto, fundo) = escura
+            .cores_paineis_fixas("escuro")
+            .expect("o tema escuro fixa as cores dos painéis");
+        assert_eq!((texto.r, texto.g, texto.b), (226, 223, 232));
+        assert_eq!((fundo.r, fundo.g, fundo.b), (17, 16, 20));
+        // Superfície lisa: o tom separa conversa, barras e linhas; a divisória some na barra.
+        assert_eq!(escura.surface_dim, escura.sidebar_bg);
+        assert_ne!(escura.panel_bg, escura.sidebar_bg);
+        assert_ne!(escura.sidebar_bg, escura.active_row_bg);
+        assert_ne!(escura.active_row_bg, escura.selection_bg);
+        for fundo in [escura.panel_bg, escura.sidebar_bg, escura.selection_bg] {
+            assert!(contrast_ratio(escura.text, fundo) >= 7.0);
+            assert!(contrast_ratio(escura.subtext0, fundo) >= 4.5);
+            assert!(contrast_ratio(escura.red, fundo) >= 4.5);
+        }
     }
 
     #[test]

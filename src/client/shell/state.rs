@@ -158,6 +158,8 @@ pub(super) struct ShellHitMap {
     pub(super) apoio_proxima: Rect,
     pub(super) apoio_adicionar: Rect,
     pub(super) apoio_por_pagina: usize,
+    pub(super) trabalhos_secao: super::trabalhos::CliquesSecao,
+    pub(super) trabalhos_fila: super::trabalhos::CliquesFila,
 }
 
 #[derive(Clone)]
@@ -908,6 +910,7 @@ pub(crate) struct ClientShellState {
     pub(super) sidebar_collapsed: bool,
     pub(super) sidebar_collapsed_manual: bool,
     pub(super) arranjo: super::arranjo::EstadoArranjo,
+    pub(super) trabalhos: super::trabalhos::Trabalhos,
     pub(super) sidebar_width: u16,
     pub(super) sidebar_width_manual: bool,
     pub(super) sidebar_section_split: f32,
@@ -1067,6 +1070,7 @@ impl ClientShellState {
                 .or_default()
                 .extend(saved.collapsed_groups);
         }
+        let trabalhos = super::trabalhos::Trabalhos::default();
         Self {
             machine_diagnostics: Default::default(),
             atualizacao: Default::default(),
@@ -1084,7 +1088,8 @@ impl ClientShellState {
             popup_terminal_id: None,
             sidebar_collapsed,
             sidebar_collapsed_manual: preferences.sidebar_collapsed.is_some(),
-            arranjo: Default::default(),
+            arranjo: super::arranjo::EstadoArranjo::novo(trabalhos.ligado()),
+            trabalhos,
             sidebar_width,
             sidebar_width_manual: preferences.sidebar_width.is_some(),
             sidebar_section_split,

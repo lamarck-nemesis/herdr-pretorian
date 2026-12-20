@@ -262,6 +262,7 @@ mod mobile;
 mod mouse_selection;
 mod popup_focus_projection;
 mod startup_overlays;
+mod trabalhos;
 
 #[test]
 fn tema_pretorian_pinta_celulas_padrao_dos_paineis_com_as_cores_do_tema() {

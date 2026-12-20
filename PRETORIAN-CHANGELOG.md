@@ -9,6 +9,10 @@ Mudanças relevantes do Herdr Pretorian, da mais recente para a mais antiga. O f
 
 ## [Não lançado]
 
+### Adicionado
+- Tela dos trabalhos do Hub no terminal, para Windows e WSL: seção Trabalhos na barra lateral, com as visões e as contagens, e fila da visão escolhida na barra de apoio, agrupada por situação. Escolher um trabalho e abrir a conversa são pedidos à estação. Aparece quando o lançador do CLI informa `PRETORIAN_TRABALHOS_FILA`; sem ela, o terminal fica como antes.
+- Paleta escura `pretorian-escuro`, escolhida por `PRETORIAN_TEMA=escuro`.
+
 ## [0.10.1] - 2026-11-23
 
 ### Corrigido

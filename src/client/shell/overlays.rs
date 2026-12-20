@@ -37,6 +37,7 @@ pub(crate) struct OverlayRender {
     pub(crate) apoio_abas: Vec<(Rect, usize)>,
     pub(crate) apoio_rolar: (Rect, Rect),
     pub(crate) lembretes_por_pagina: usize,
+    pub(crate) trabalhos: super::trabalhos::CliquesFila,
     pub(crate) cursor: Option<crate::protocol::CursorState>,
 }
 
@@ -1344,11 +1345,17 @@ pub(crate) fn render_apoio(
     b: &mut Buffer,
     q: Rect,
     estado: &super::arranjo::EstadoArranjo,
+    trabalhos: Option<&super::trabalhos::Trabalhos>,
     p: &Palette,
 ) -> Option<OverlayRender> {
     use super::arranjo::ConteudoApoio;
-    let mut desenho = match estado.conteudo {
-        ConteudoApoio::Lembretes => {
+    let mut desenho = match (estado.conteudo, trabalhos) {
+        (ConteudoApoio::Trabalhos, Some(trabalhos)) => OverlayRender {
+            area: q,
+            trabalhos: super::trabalhos::desenhar_fila(b, q, trabalhos, p)?,
+            ..OverlayRender::default()
+        },
+        _ => {
             let lista = if super::lembretes::disponivel() {
                 super::lembretes::lista()
             } else {
@@ -1374,7 +1381,8 @@ fn desenhar_navegacao(
 ) -> (Vec<(Rect, usize)>, (Rect, Rect)) {
     use super::arranjo::ConteudoApoio;
     b.set_style(area, Style::default().bg(p.sidebar_bg));
-    let larguras: Vec<u16> = ConteudoApoio::TODOS
+    let conteudos = ConteudoApoio::disponiveis(estado.com_trabalhos);
+    let larguras: Vec<u16> = conteudos
         .iter()
         .map(|c| display_width(c.rotulo()) + 4)
         .collect();
@@ -1393,7 +1401,7 @@ fn desenhar_navegacao(
     }
     let inicio = if excede { estado.navegacao_inicio } else { 0 };
     let mut abas = Vec::new();
-    for (n, conteudo) in ConteudoApoio::TODOS.iter().enumerate().skip(inicio) {
+    for (n, conteudo) in conteudos.iter().enumerate().skip(inicio) {
         let largura = larguras[n].min(direita.saturating_sub(x));
         if largura == 0 {
             break;

@@ -441,6 +441,16 @@ pub(crate) fn render_sidebar(
         workspace_area.width,
         workspace_area.height.saturating_sub(header_rows),
     );
+    let workspace_area = match state.trabalhos {
+        Some(trabalhos) => super::trabalhos::desenhar_secao(
+            buffer,
+            workspace_area,
+            trabalhos,
+            palette,
+            &mut hits.trabalhos_secao,
+        ),
+        None => workspace_area,
+    };
     let workspace_area = if config.mouse_capture {
         render_sidebar_actions(
             buffer,
@@ -469,8 +479,9 @@ pub(crate) fn render_sidebar(
                 .workspaces
                 .get(entry.index)
                 .map(|workspace| {
-                    workspace_rows(
+                    workspace_rows_com_rotulo(
                         workspace,
+                        rotulo_da_atividade(state.trabalhos, workspace),
                         displayed_workspace_status(snapshot, workspace, state.collapsed_groups),
                         entry.indented,
                         &config.spaces,
@@ -530,7 +541,13 @@ pub(crate) fn render_sidebar(
             continue;
         };
         let status = displayed_workspace_status(snapshot, workspace, state.collapsed_groups);
-        let rows = workspace_rows(workspace, status, entry.indented, &config.spaces);
+        let rows = workspace_rows_com_rotulo(
+            workspace,
+            rotulo_da_atividade(state.trabalhos, workspace),
+            status,
+            entry.indented,
+            &config.spaces,
+        );
         let row_height = (rows.len().max(1).min(u16::MAX as usize) as u16).min(body.height);
         if y.saturating_add(row_height) > body.bottom() {
             break;
@@ -854,7 +871,28 @@ pub(in crate::client::shell) fn workspace_rows(
     indented: bool,
     config: &SpacesSidebarConfig,
 ) -> Vec<Vec<crate::ui::ResolvedToken>> {
-    let label = if indented && !workspace.custom_label {
+    workspace_rows_com_rotulo(workspace, None, status, indented, config)
+}
+
+/// Título da atividade do Hub ligada à pasta, quando a estação oferece a fila.
+fn rotulo_da_atividade<'a>(
+    trabalhos: Option<&'a super::trabalhos::Trabalhos>,
+    workspace: &ClientShellWorkspace,
+) -> Option<&'a str> {
+    trabalhos?.titulo_do_espaco(&workspace.workspace_id)
+}
+
+/// `rotulo` entra no lugar do nome da pasta.
+fn workspace_rows_com_rotulo(
+    workspace: &ClientShellWorkspace,
+    rotulo: Option<&str>,
+    status: crate::api::schema::AgentStatus,
+    indented: bool,
+    config: &SpacesSidebarConfig,
+) -> Vec<Vec<crate::ui::ResolvedToken>> {
+    let label = if let Some(rotulo) = rotulo {
+        rotulo
+    } else if indented && !workspace.custom_label {
         workspace
             .branch
             .as_deref()
