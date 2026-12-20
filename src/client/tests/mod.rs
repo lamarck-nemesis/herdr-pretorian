@@ -1067,7 +1067,20 @@ fn pretorian_escuro_impoe_cores_ao_hospedeiro() {
     super::terminal_setup::write_host_default_colors(&mut bytes, colors).unwrap();
     assert_eq!(
         bytes,
-        b"\x1b]10;rgb:e2/df/e8\x1b\\\x1b]11;rgb:11/10/14\x1b\\"
+        b"\x1b]10;rgb:ee/ee/f0\x1b\\\x1b]11;rgb:14/13/18\x1b\\"
+    );
+}
+
+#[test]
+fn pretorian_perola_impoe_cores_ao_hospedeiro() {
+    let mut config = crate::config::Config::default();
+    config.theme.name = Some("pretorian-perola".into());
+    let colors = host_default_colors_for_theme(&config).unwrap();
+    let mut bytes = Vec::new();
+    super::terminal_setup::write_host_default_colors(&mut bytes, colors).unwrap();
+    assert_eq!(
+        bytes,
+        b"\x1b]10;rgb:21/1f/26\x1b\\\x1b]11;rgb:ff/ff/ff\x1b\\"
     );
 }
 
