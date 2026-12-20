@@ -1560,7 +1560,7 @@ impl ClientShellState {
                     let immediate = matches!(
                         self.overlay,
                         Some(ClientShellOverlay::Settings(ClientSettingsOverlay {
-                            section: ClientSettingsSection::Sound,
+                            section: ClientSettingsSection::Sound | ClientSettingsSection::Edicao,
                             ..
                         }))
                     );

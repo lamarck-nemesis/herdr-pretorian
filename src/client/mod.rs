@@ -76,8 +76,8 @@ use terminal_geometry::{
 use terminal_geometry::{reported_cell_size_from_events, store_reported_cell_size};
 use terminal_setup::{
     effective_mouse_capture, effective_sgr_pixel_mouse, set_mouse_capture,
-    setup_direct_attach_terminal, setup_terminal, should_draw_host_cursor, HostDefaultColors,
-    TerminalGuard,
+    setup_direct_attach_terminal, setup_terminal, should_draw_host_cursor,
+    write_host_default_colors, HostDefaultColors, TerminalGuard,
 };
 
 /// Todos os temas do fork (Pretorian padrão, pérola, escuro, Amethyst e Pink Diamond, Pink e
@@ -98,6 +98,33 @@ fn host_default_colors_for_theme(config: &crate::config::Config) -> Option<HostD
         foreground: rgb(palette.text)?,
         background: rgb(palette.panel_bg)?,
     })
+}
+
+/// Cores que a abertura impôs ao hospedeiro. Só ela guarda as originais para devolver na saída;
+/// por isso a troca de edição regrava as cores apenas quando a abertura já as tinha imposto.
+static HOST_DEFAULT_COLORS: std::sync::Mutex<Option<HostDefaultColors>> =
+    std::sync::Mutex::new(None);
+
+fn cores_a_regravar(
+    impostas: Option<HostDefaultColors>,
+    novas: Option<HostDefaultColors>,
+) -> Option<HostDefaultColors> {
+    novas.filter(|_| impostas.is_some() && impostas != novas)
+}
+
+fn refresh_host_default_colors() {
+    let (Ok(mut impostas), Ok(loaded)) = (
+        HOST_DEFAULT_COLORS.lock(),
+        crate::config::load_live_config(),
+    ) else {
+        return;
+    };
+    let novas = host_default_colors_for_theme(&loaded.config);
+    if let Some(cores) = cores_a_regravar(*impostas, novas) {
+        if write_host_default_colors(&mut io::stdout(), cores).is_ok() {
+            *impostas = Some(cores);
+        }
+    }
 }
 
 fn refresh_host_mouse_capture(enabled: bool, sgr_pixels: bool) {
@@ -293,6 +320,11 @@ fn run_client_with_mode(
         eprintln!("Pretorian: não foi possível preparar o terminal: {err}");
         err
     })?;
+    if !direct_attach {
+        if let Ok(mut impostas) = HOST_DEFAULT_COLORS.lock() {
+            *impostas = host_default_colors;
+        }
+    }
     if client_rendered_shell {
         let _ = crate::terminal_effects::write_window_brand(&mut io::stdout());
     }
@@ -2388,6 +2420,7 @@ async fn run_client_loop(
                             | shell.tick_autorizacao()
                             | shell.tick_sobre_voce(now);
                         shell.tick_arranjo(&mut outcome);
+                        shell.tick_conta(now, &mut outcome);
                         let frame = outcome
                             .repaint
                             .then(|| shell.compose(state.reported_size.0, state.reported_size.1))

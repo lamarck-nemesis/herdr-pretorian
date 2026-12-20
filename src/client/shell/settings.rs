@@ -37,8 +37,18 @@ impl ClientShellState {
         match section {
             ClientSettingsSection::Usuario => 0,
             ClientSettingsSection::Sound => usize::from(!self.config.sound_enabled),
+            ClientSettingsSection::Edicao => self.posicao_da_edicao_marcada(),
             ClientSettingsSection::Integrations => 0,
         }
+    }
+
+    pub(super) fn posicao_da_edicao_marcada(&self) -> usize {
+        let marcada = self.conta.marcada();
+        self.conta
+            .edicoes
+            .iter()
+            .position(|edicao| edicao.id == marcada)
+            .unwrap_or(0)
     }
 
     pub(super) fn select_settings_section(
@@ -47,9 +57,12 @@ impl ClientShellState {
         outcome: &mut ClientShellInput,
     ) {
         let section = match section {
-            ClientSettingsSection::Sound => ClientSettingsSection::Sound,
+            ClientSettingsSection::Sound | ClientSettingsSection::Edicao => section,
             _ => ClientSettingsSection::Usuario,
         };
+        if section == ClientSettingsSection::Edicao {
+            self.conta.open();
+        }
         let selected = self.selected_index_for_settings_section(section);
         let request_integrations = matches!(section, ClientSettingsSection::Integrations)
             && matches!(
@@ -83,13 +96,18 @@ impl ClientShellState {
         let Some(ClientShellOverlay::Settings(settings)) = self.overlay.as_ref() else {
             return;
         };
-        let current = ClientSettingsSection::ALL
+        // Sem a ponte da estação, a seção da edição não aparece nem entra na volta.
+        let secoes: Vec<_> = ClientSettingsSection::ALL
+            .iter()
+            .copied()
+            .filter(|secao| *secao != ClientSettingsSection::Edicao || self.conta.disponivel())
+            .collect();
+        let current = secoes
             .iter()
             .position(|section| *section == settings.section)
             .unwrap_or(0);
-        let next = (current as isize + delta).rem_euclid(ClientSettingsSection::ALL.len() as isize)
-            as usize;
-        self.select_settings_section(ClientSettingsSection::ALL[next], outcome);
+        let next = (current as isize + delta).rem_euclid(secoes.len() as isize) as usize;
+        self.select_settings_section(secoes[next], outcome);
     }
 
     fn settings_choice_count(&self) -> usize {
@@ -100,6 +118,7 @@ impl ClientShellState {
                 }
                 ClientSettingsSection::Usuario => 8,
                 ClientSettingsSection::Sound => 6,
+                ClientSettingsSection::Edicao => self.conta.edicoes.len(),
                 ClientSettingsSection::Integrations => settings.integrations.len(),
             },
             _ => 0,
@@ -111,6 +130,21 @@ impl ClientShellState {
         let Some(ClientShellOverlay::Settings(settings)) = self.overlay.as_mut() else {
             return;
         };
+        if settings.section == ClientSettingsSection::Edicao {
+            // A seleção salta as edições bloqueadas.
+            let mut posicao = settings.selected as isize + delta.signum();
+            while let Some(edicao) = usize::try_from(posicao)
+                .ok()
+                .and_then(|posicao| self.conta.edicoes.get(posicao))
+            {
+                if edicao.liberada {
+                    settings.selected = posicao as usize;
+                    break;
+                }
+                posicao += delta.signum();
+            }
+            return;
+        }
         if count == 0 {
             settings.selected = 0;
             return;
@@ -221,6 +255,10 @@ impl ClientShellState {
                         outcome,
                     );
                 }
+            }
+            ClientSettingsSection::Edicao => {
+                self.conta.escolher(selected);
+                outcome.repaint = true;
             }
             ClientSettingsSection::Integrations => self.install_recommended_integrations(outcome),
         }
