@@ -109,6 +109,11 @@ impl ClientShellState {
     }
 }
 
+// A janela do Pretorian desenha abas e navegação; o processo que ela abre traz a marca no ambiente.
+fn chat_only(config: &Config) -> bool {
+    config.ui.chat_only || std::env::var("PRETORIAN_TELA_WEB").is_ok_and(|valor| valor == "1")
+}
+
 impl ClientShellConfig {
     pub(crate) fn from_config(config: &Config) -> Self {
         let theme_runtime = crate::app::client_theme_runtime_from_config(config);
@@ -121,6 +126,7 @@ impl ClientShellConfig {
             mobile_width_threshold: config.ui.mobile_width_threshold,
             tab_bar_position: config.ui.tab_bar_position,
             hide_tab_bar_when_single_tab: config.ui.hide_tab_bar_when_single_tab,
+            chat_only: chat_only(config),
             spaces: config.ui.sidebar.spaces.clone(),
             agents: config.ui.sidebar.agents.clone(),
             agent_panel_sort: config.ui.agent_panel_sort,
@@ -363,6 +369,7 @@ impl ClientShellConfig {
                 self.mobile_width_threshold = ui.mobile_width_threshold;
                 self.tab_bar_position = ui.tab_bar_position;
                 self.hide_tab_bar_when_single_tab = ui.hide_tab_bar_when_single_tab;
+                self.chat_only = chat_only(config);
                 self.spaces = ui.sidebar.spaces.clone();
                 self.agents = ui.sidebar.agents.clone();
                 self.agent_panel_sort = ui.agent_panel_sort;
@@ -414,6 +421,15 @@ impl ClientShellConfig {
         sidebar_width: u16,
         apoio: u16,
     ) -> ClientShellLayout {
+        if self.chat_only {
+            return ClientShellLayout {
+                sidebar: Rect::default(),
+                tab_bar: Rect::default(),
+                mobile_header: Rect::default(),
+                pane_surface: Rect::new(0, 0, cols, rows),
+                apoio: Rect::default(),
+            };
+        }
         if cols <= self.mobile_width_threshold {
             let header_height = rows.min(2);
             return ClientShellLayout {

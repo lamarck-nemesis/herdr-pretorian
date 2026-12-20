@@ -60,7 +60,6 @@ impl ClientGlobalMenuOverlay {
             P::Raciocinio => vec![
                 ("Trocar", A::Pagina(P::Trocar)),
                 ("Autorizar", A::Autorizar),
-                ("Configurar", A::Pagina(P::Configurar)),
                 ("Voltar", A::Pagina(P::Principal)),
             ],
             P::LoginPje => vec![
@@ -202,7 +201,8 @@ impl ClientShellState {
         }
     }
 
-    /// Na janela gerenciada toda aba nova abre um agente; o nível técnico dele é escolhido antes.
+    /// Página antiga do nível da aba nova; a conversa nova já não pergunta o nível.
+    #[allow(dead_code)]
     pub(super) fn open_new_tab_level_menu(
         &mut self,
         workspace_id: String,
@@ -226,7 +226,7 @@ impl ClientShellState {
         }));
     }
 
-    fn criar_aba_com_nivel(
+    pub(super) fn criar_aba_com_nivel(
         &mut self,
         nivel: crate::config::NivelRaciocinio,
         nova_aba: Option<(String, String, bool)>,

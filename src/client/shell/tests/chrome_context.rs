@@ -619,7 +619,7 @@ fn raciocinio_abre_submenus_com_perfis_e_provedores_disponiveis() {
             .iter()
             .map(|(texto, _)| *texto)
             .collect::<Vec<_>>(),
-        vec!["Trocar", "Autorizar", "Configurar", "Voltar"]
+        vec!["Trocar", "Autorizar", "Voltar"]
     );
     state.activate_global_menu_item(2, &mut outcome);
     let Some(ClientShellOverlay::GlobalMenu(menu)) = &state.overlay else {
