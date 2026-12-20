@@ -24,7 +24,6 @@ mod global_menu;
 mod graphics;
 mod input;
 mod input_source;
-mod lembretes;
 mod link_hover;
 mod mobile;
 mod mouse;

@@ -9,6 +9,9 @@ Mudanças relevantes do Herdr Pretorian, da mais recente para a mais antiga. O f
 
 ## [Não lançado]
 
+### Removido
+- Lembretes: o item "Ver Lembretes" do menu, a lista na barra de apoio, as janelas de detalhe e de cadastro, a abertura automática e a consulta por minuto ao auxiliar em `PRETORIAN_LEMBRETES_*`. A barra de apoio mostra só a fila dos trabalhos do Hub e fica vazia quando a estação não a oferece.
+
 ## [0.11.0] - 2026-12-20
 
 ### Adicionado
