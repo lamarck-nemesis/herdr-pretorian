@@ -405,16 +405,18 @@ pub(super) struct ClientGlobalMenuOverlay {
 pub(super) enum ClientSettingsSection {
     Usuario,
     Sound,
+    Edicao,
     Integrations,
 }
 
 impl ClientSettingsSection {
-    pub(super) const ALL: &[Self] = &[Self::Usuario, Self::Sound];
+    pub(super) const ALL: &[Self] = &[Self::Usuario, Self::Sound, Self::Edicao];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Usuario => "Centauro",
             Self::Sound => "Alertas",
+            Self::Edicao => "Edição",
             Self::Integrations => "integrações",
         }
     }
@@ -901,6 +903,7 @@ pub(crate) struct ClientShellState {
     pub(super) sidebar_collapsed_manual: bool,
     pub(super) arranjo: super::arranjo::EstadoArranjo,
     pub(super) trabalhos: super::trabalhos::Trabalhos,
+    pub(super) conta: super::conta::Conta,
     pub(super) sidebar_width: u16,
     pub(super) sidebar_width_manual: bool,
     pub(super) sidebar_section_split: f32,
@@ -1080,6 +1083,7 @@ impl ClientShellState {
             sidebar_collapsed_manual: preferences.sidebar_collapsed.is_some(),
             arranjo: super::arranjo::EstadoArranjo::novo(trabalhos.ligado()),
             trabalhos,
+            conta: super::conta::Conta::new(),
             sidebar_width,
             sidebar_width_manual: preferences.sidebar_width.is_some(),
             sidebar_section_split,

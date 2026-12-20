@@ -255,15 +255,37 @@ fn theme_runtime_config(
         }
     };
     let (edicao, tema) = (ler("PRETORIAN_EDICAO"), ler("PRETORIAN_TEMA"));
+    // A troca feita nas configurações chega por arquivo: vale para o terminal já aberto e para o
+    // servidor, cujo ambiente é o da abertura.
+    let trocada = ler("PRETORIAN_EDICAO_ARQUIVO")
+        .and_then(|caminho| edicao_do_arquivo(std::path::Path::new(&caminho)));
+    let edicao = trocada.or(edicao);
     let selection = selecao_da_estacao(edicao.as_deref(), tema.as_deref());
     theme_runtime_config_with_selection(config, use_legacy_ui_accent, selection)
+}
+
+/// Identificadores das edições, na ordem do catálogo da estação.
+pub(crate) const EDICOES: [&str; 4] = ["madreperola", "black-gold", "amethyst", "pink-diamond"];
+
+/// A edição gravada pela estação no arquivo de `PRETORIAN_EDICAO_ARQUIVO`; `None` quando o
+/// arquivo falta, passa do tamanho ou não traz uma edição conhecida.
+fn edicao_do_arquivo(caminho: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let mut texto = String::new();
+    std::fs::File::open(caminho)
+        .ok()?
+        .take(65)
+        .read_to_string(&mut texto)
+        .ok()?;
+    let edicao = texto.trim();
+    EDICOES.contains(&edicao).then(|| edicao.to_owned())
 }
 
 /// A edição da estação (`PRETORIAN_EDICAO`) vale quando o terminal a conhece; edição ausente ou
 /// desconhecida deixa a escolha com o `PRETORIAN_TEMA`.
 fn selecao_da_estacao<'a>(edicao: Option<&'a str>, tema: Option<&'a str>) -> Option<&'a str> {
     match edicao {
-        Some("madreperola" | "black-gold" | "amethyst" | "pink-diamond") => edicao,
+        Some(id) if EDICOES.contains(&id) => edicao,
         _ => tema,
     }
 }
@@ -387,6 +409,13 @@ fn resolve_effective_theme(
 
 pub(crate) fn client_theme_runtime_from_config(config: &Config) -> state::ThemeRuntimeConfig {
     theme_runtime_config(config, true)
+}
+
+/// Tema fixo de uma edição, para o terminal vestir a troca antes de reler a configuração.
+pub(crate) fn client_theme_runtime_da_edicao(edicao: &str) -> Option<state::ThemeRuntimeConfig> {
+    EDICOES
+        .contains(&edicao)
+        .then(|| theme_runtime_config_with_selection(&Config::default(), true, Some(edicao)))
 }
 
 pub(crate) fn client_palette_from_config(config: &Config) -> state::Palette {
@@ -1284,6 +1313,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn edicao_trocada_nas_configuracoes_vem_do_arquivo_da_estacao() {
+        let pasta = std::env::temp_dir().join(format!("herdr-edicao-{}", std::process::id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let arquivo = pasta.join("edicao");
+        assert_eq!(edicao_do_arquivo(&arquivo), None);
+        for (texto, esperado) in [
+            ("amethyst\n", Some("amethyst")),
+            ("black-gold", Some("black-gold")),
+            ("esmeralda\n", None),
+            ("", None),
+        ] {
+            std::fs::write(&arquivo, texto).unwrap();
+            assert_eq!(edicao_do_arquivo(&arquivo).as_deref(), esperado);
+        }
+        std::fs::write(&arquivo, "amethyst".repeat(20)).unwrap();
+        assert_eq!(edicao_do_arquivo(&arquivo), None);
+        std::fs::remove_dir_all(pasta).unwrap();
+        for edicao in EDICOES {
+            let runtime = client_theme_runtime_da_edicao(edicao).unwrap();
+            assert_eq!(
+                Some(resolve_effective_theme(&runtime, None).0),
+                state::Palette::from_name(edicao),
+                "{edicao}"
+            );
+        }
+        assert!(client_theme_runtime_da_edicao("esmeralda").is_none());
     }
 
     #[test]

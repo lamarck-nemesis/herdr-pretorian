@@ -36,6 +36,7 @@ fn draw_choice(
 pub(super) fn render_settings_overlay(
     buffer: &mut Buffer,
     settings: &ClientSettingsOverlay,
+    conta: &super::super::conta::Conta,
     integration_updates_available: bool,
     palette: &Palette,
 ) -> Option<OverlayRender> {
@@ -46,6 +47,8 @@ pub(super) fn render_settings_overlay(
         34
     } else if settings.section == ClientSettingsSection::Integrations {
         integration_height.max(22)
+    } else if settings.section == ClientSettingsSection::Edicao {
+        24
     } else {
         22
     };
@@ -75,6 +78,9 @@ pub(super) fn render_settings_overlay(
     let mut tab_x = inner.x;
     let mut tab_hits = Vec::new();
     for section in ClientSettingsSection::ALL {
+        if *section == ClientSettingsSection::Edicao && !conta.disponivel() {
+            continue;
+        }
         let badge = (*section == ClientSettingsSection::Integrations && integration_badge)
             || (*section == ClientSettingsSection::Usuario
                 && super::super::pretorian_dependencias::pede_atencao());
@@ -187,6 +193,16 @@ pub(super) fn render_settings_overlay(
                 choice_hits.push((rect, index));
             }
         }
+        ClientSettingsSection::Edicao => {
+            render_edicao_section(
+                buffer,
+                content,
+                settings.selected,
+                conta,
+                palette,
+                &mut choice_hits,
+            );
+        }
         ClientSettingsSection::Integrations => {
             render_integrations(buffer, content, settings, palette);
         }
@@ -238,7 +254,11 @@ pub(super) fn render_settings_overlay(
         .integrations
         .iter()
         .any(super::super::settings::integration_needs_install);
-    let show_primary = settings.section != ClientSettingsSection::Sound
+    let imediata = matches!(
+        settings.section,
+        ClientSettingsSection::Sound | ClientSettingsSection::Edicao
+    );
+    let show_primary = !imediata
         && (settings.section != ClientSettingsSection::Integrations || installable)
         && !(settings.section == ClientSettingsSection::Usuario
             && settings.selected == 0
@@ -285,6 +305,79 @@ pub(super) fn render_settings_overlay(
         cursor,
         ..OverlayRender::default()
     })
+}
+
+/// Dados da conta, só de leitura, e as edições: a em uso, as liberadas e as bloqueadas dizem-se
+/// pela marca e pela cor, sem texto de estado. A amostra é o destaque da edição sobre o fundo dela.
+fn render_edicao_section(
+    buffer: &mut Buffer,
+    area: Rect,
+    selected: usize,
+    conta: &super::super::conta::Conta,
+    palette: &Palette,
+    hits: &mut Vec<(Rect, usize)>,
+) {
+    let rotulo = Style::default().fg(palette.overlay1).bg(palette.panel_bg);
+    let valor = Style::default().fg(palette.text).bg(palette.panel_bg);
+    let dados = &conta.dados;
+    let oficio = [dados.cargo.as_str(), dados.funcao.as_str()]
+        .into_iter()
+        .filter(|parte| !parte.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let linhas = [
+        ("Nome", dados.nome.as_str()),
+        ("E-mail", dados.email.as_str()),
+        ("Cargo", oficio.as_str()),
+        ("Centauro", dados.centauro.as_str()),
+        ("Versão", dados.versao.as_str()),
+    ];
+    let mut y = area.y;
+    for (nome, texto) in linhas {
+        if y >= area.bottom() {
+            return;
+        }
+        put_text(buffer, area.x + 1, y, 9, nome, rotulo);
+        let largura = area.width.saturating_sub(11);
+        put_text(buffer, area.x + 11, y, largura, texto, valor);
+        y += 1;
+    }
+    y += 1;
+    let marcada = conta.marcada();
+    for (indice, edicao) in conta.edicoes.iter().enumerate() {
+        if y >= area.bottom() {
+            break;
+        }
+        let rect = Rect::new(area.x, y, area.width, 1);
+        let style = if edicao.liberada {
+            choice_style(selected == indice, palette)
+        } else {
+            Style::default().fg(palette.overlay0).bg(palette.panel_bg)
+        };
+        buffer.set_style(rect, style);
+        let marca = if edicao.id == marcada {
+            "◆"
+        } else if edicao.liberada {
+            "◇"
+        } else {
+            "×"
+        };
+        let espera = if conta.trocando() && edicao.id == marcada {
+            " …"
+        } else {
+            ""
+        };
+        let linha = format!(" {marca}    {}{espera}", edicao.nome);
+        put_text(buffer, rect.x, y, rect.width, &linha, style);
+        if let Some(amostra) = Palette::from_name(&edicao.id) {
+            let cores = Style::default().fg(amostra.accent).bg(amostra.panel_bg);
+            put_text(buffer, rect.x + 3, y, 2, "██", cores);
+        }
+        if edicao.liberada {
+            hits.push((rect, indice));
+        }
+        y += 1;
+    }
 }
 
 fn render_usuario_section(

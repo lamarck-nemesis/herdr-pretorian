@@ -795,6 +795,7 @@ impl ClientShellState {
                 let rendered = render::render_client_overlay(
                     &mut composed,
                     overlay,
+                    &self.conta,
                     snapshot,
                     &self.endpoints,
                     &self.active_endpoint_id,

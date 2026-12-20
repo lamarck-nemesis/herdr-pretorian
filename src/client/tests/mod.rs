@@ -1046,6 +1046,21 @@ fn terminal_control_scroll_command_maps_to_attach_scroll() {
 }
 
 #[test]
+fn troca_de_edicao_regrava_as_cores_do_hospedeiro_so_quando_a_abertura_as_impos() {
+    let cores = |nome: &str| {
+        let mut config = crate::config::Config::default();
+        config.theme.name = Some(nome.into());
+        host_default_colors_for_theme(&config)
+    };
+    let (perola, escuro) = (cores("pretorian"), cores("pretorian-escuro"));
+    assert!(perola.is_some() && escuro.is_some() && perola != escuro);
+    assert_eq!(cores_a_regravar(perola, escuro), escuro);
+    assert_eq!(cores_a_regravar(perola, perola), None);
+    assert_eq!(cores_a_regravar(None, escuro), None);
+    assert_eq!(cores_a_regravar(perola, None), None);
+}
+
+#[test]
 fn pink_impoe_cores_ao_hospedeiro() {
     let mut config = crate::config::Config::default();
     config.theme.name = Some("pink".into());

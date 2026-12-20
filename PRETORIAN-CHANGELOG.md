@@ -10,6 +10,7 @@ Mudanças relevantes do Herdr Pretorian, da mais recente para a mais antiga. O f
 ## [Não lançado]
 
 ### Adicionado
+- Conta e edição nas configurações do terminal, para Windows e WSL: a seção Edição mostra nome, e-mail, cargo, centauro e versão, só de leitura, e as quatro edições, com marca própria para a em uso, a liberada e a bloqueada. Escolher uma edição liberada pede a troca à estação pela ponte privada de `PRETORIAN_CONFIGURACOES` e veste a paleta na hora, sem reiniciar; a recusa devolve a marca. A edição em vigor passa a vir também do arquivo de `PRETORIAN_EDICAO_ARQUIVO`, que vale sobre `PRETORIAN_EDICAO`. Sem a ponte, a seção não aparece.
 - Paletas por edição: o terminal segue a edição que a estação informa em `PRETORIAN_EDICAO` (`madreperola`, `black-gold`, `amethyst` e `pink-diamond`). Amethyst e Pink Diamond são a paleta pérola com o destaque, a linha ativa e a seleção em purple e em pink. Edição ausente ou desconhecida segue o `PRETORIAN_TEMA`, como antes.
 
 ### Removido
