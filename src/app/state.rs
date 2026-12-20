@@ -126,14 +126,14 @@ impl Palette {
         }
     }
 
-    /// Nos temas Pretorian, Pretorian escuro, Pink e ZenDataOps os painéis usam fundo e texto
-    /// próprios, independentes do terminal hospedeiro. Sem isso, foot, Windows Terminal (WSL) e
+    /// Nos temas Pretorian (padrão, pérola e escuro), Pink e ZenDataOps os painéis usam fundo e
+    /// texto próprios, independentes do terminal hospedeiro. Sem isso, foot, Windows Terminal (WSL) e
     /// qualquer terminal de outra cor mostram a barra lateral num tom e os painéis em outro.
     /// Devolve `(texto, fundo)` quando vale.
     pub fn cores_paineis_fixas(&self, theme_name: &str) -> Option<(RgbColor, RgbColor)> {
         if !matches!(
             crate::config::canonical_theme_name(theme_name),
-            Some("pretorian" | "pretorian-escuro" | "pink" | "zendataops")
+            Some("pretorian" | "pretorian-perola" | "pretorian-escuro" | "pink" | "zendataops")
         ) {
             return None;
         }
@@ -179,30 +179,58 @@ impl Palette {
         }
     }
 
-    /// Pretorian escuro — a tela dos trabalhos do Hub em Windows e WSL, com os tons de
-    /// `assets/pretorian/telas/tela-ascii.html`. Superfície lisa: as áreas se separam pelo tom
-    /// do fundo, e a linha divisória tem a cor da barra, como no tema claro.
+    /// Pretorian pérola — o claro de "ouro e madrepérola", para o terminal ao lado da tela dos
+    /// trabalhos. Radix Colors, light.ts: mauve é a pedra (superfícies e texto) e gold o metal
+    /// (acento); os estados usam ruby, jade e amber no passo 11, como `tokens.css` da tela.
+    pub fn pretorian_perola() -> Self {
+        Self {
+            accent: Color::Rgb(113, 98, 75),
+            panel_bg: Color::Rgb(255, 255, 255),
+            sidebar_bg: Color::Rgb(250, 249, 251),
+            active_row_bg: Color::Rgb(242, 239, 243),
+            selection_bg: Color::Rgb(227, 223, 230),
+            surface0: Color::Rgb(242, 239, 243),
+            surface1: Color::Rgb(227, 223, 230),
+            surface_dim: Color::Rgb(250, 249, 251),
+            overlay0: Color::Rgb(132, 130, 142),
+            overlay1: Color::Rgb(101, 99, 109),
+            text: Color::Rgb(33, 31, 38),
+            subtext0: Color::Rgb(101, 99, 109),
+            mauve: Color::Rgb(113, 98, 75),
+            green: Color::Rgb(32, 131, 104),
+            yellow: Color::Rgb(171, 100, 0),
+            red: Color::Rgb(202, 36, 77),
+            blue: Color::Rgb(113, 98, 75),
+            teal: Color::Rgb(101, 99, 109),
+            peach: Color::Rgb(171, 100, 0),
+        }
+    }
+
+    /// Pretorian escuro — o escuro de "ouro e madrepérola": a tela dos trabalhos do Hub em Windows
+    /// e WSL e o terminal ao lado da tela web. Radix Colors, dark.ts, nos mesmos papéis de
+    /// `pretorian_perola`; o fundo dos painéis é o `--terminal` de `tokens.css`. Superfície lisa:
+    /// as áreas se separam pelo tom do fundo, e a linha divisória tem a cor da barra.
     pub fn pretorian_escuro() -> Self {
         Self {
-            accent: Color::Rgb(208, 205, 215),
-            panel_bg: Color::Rgb(17, 16, 20),
-            sidebar_bg: Color::Rgb(24, 23, 28),
-            active_row_bg: Color::Rgb(34, 31, 40),
-            selection_bg: Color::Rgb(42, 39, 49),
-            surface0: Color::Rgb(36, 33, 42),
-            surface1: Color::Rgb(44, 42, 51),
-            surface_dim: Color::Rgb(24, 23, 28),
-            overlay0: Color::Rgb(139, 135, 150),
-            overlay1: Color::Rgb(181, 177, 191),
-            text: Color::Rgb(226, 223, 232),
-            subtext0: Color::Rgb(181, 177, 191),
-            mauve: Color::Rgb(208, 205, 215),
-            green: Color::Rgb(126, 226, 168),
-            yellow: Color::Rgb(245, 194, 107),
-            red: Color::Rgb(242, 139, 130),
-            blue: Color::Rgb(208, 205, 215),
-            teal: Color::Rgb(181, 177, 191),
-            peach: Color::Rgb(245, 194, 107),
+            accent: Color::Rgb(203, 185, 159),
+            panel_bg: Color::Rgb(20, 19, 24),
+            sidebar_bg: Color::Rgb(26, 25, 27),
+            active_row_bg: Color::Rgb(35, 34, 37),
+            selection_bg: Color::Rgb(50, 48, 53),
+            surface0: Color::Rgb(35, 34, 37),
+            surface1: Color::Rgb(43, 41, 45),
+            surface_dim: Color::Rgb(26, 25, 27),
+            overlay0: Color::Rgb(124, 122, 133),
+            overlay1: Color::Rgb(181, 178, 188),
+            text: Color::Rgb(238, 238, 240),
+            subtext0: Color::Rgb(181, 178, 188),
+            mauve: Color::Rgb(203, 185, 159),
+            green: Color::Rgb(31, 216, 164),
+            yellow: Color::Rgb(255, 202, 22),
+            red: Color::Rgb(255, 148, 157),
+            blue: Color::Rgb(203, 185, 159),
+            teal: Color::Rgb(181, 178, 188),
+            peach: Color::Rgb(255, 202, 22),
         }
     }
 
@@ -286,6 +314,7 @@ impl Palette {
     pub fn from_name(name: &str) -> Option<Self> {
         match crate::config::canonical_theme_name(name)? {
             "pretorian" => Some(Self::pretorian()),
+            "pretorian-perola" => Some(Self::pretorian_perola()),
             "pretorian-escuro" => Some(Self::pretorian_escuro()),
             "pink" => Some(Self::pink()),
             "zendataops" => Some(Self::zendataops()),
@@ -1141,8 +1170,8 @@ mod tests {
         let (texto, fundo) = escura
             .cores_paineis_fixas("escuro")
             .expect("o tema escuro fixa as cores dos painéis");
-        assert_eq!((texto.r, texto.g, texto.b), (226, 223, 232));
-        assert_eq!((fundo.r, fundo.g, fundo.b), (17, 16, 20));
+        assert_eq!((texto.r, texto.g, texto.b), (238, 238, 240));
+        assert_eq!((fundo.r, fundo.g, fundo.b), (20, 19, 24));
         // Superfície lisa: o tom separa conversa, barras e linhas; a divisória some na barra.
         assert_eq!(escura.surface_dim, escura.sidebar_bg);
         assert_ne!(escura.panel_bg, escura.sidebar_bg);
@@ -1152,6 +1181,37 @@ mod tests {
             assert!(contrast_ratio(escura.text, fundo) >= 7.0);
             assert!(contrast_ratio(escura.subtext0, fundo) >= 4.5);
             assert!(contrast_ratio(escura.red, fundo) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn paleta_perola_do_pretorian_resolve_pelo_nome_e_pelo_apelido() {
+        let perola = Palette::pretorian_perola();
+        for nome in ["pretorian-perola", "Pretorian Perola", "claro"] {
+            assert_eq!(Palette::from_name(nome).as_ref(), Some(&perola), "{nome}");
+        }
+        let (texto, fundo) = perola
+            .cores_paineis_fixas("claro")
+            .expect("o tema pérola fixa as cores dos painéis");
+        assert_eq!((texto.r, texto.g, texto.b), (33, 31, 38));
+        assert_eq!((fundo.r, fundo.g, fundo.b), (255, 255, 255));
+        assert_eq!(perola.surface_dim, perola.sidebar_bg);
+        assert_ne!(perola.panel_bg, perola.sidebar_bg);
+        assert_ne!(perola.sidebar_bg, perola.active_row_bg);
+        assert_ne!(perola.active_row_bg, perola.selection_bg);
+        for fundo in [perola.panel_bg, perola.sidebar_bg, perola.selection_bg] {
+            assert!(contrast_ratio(perola.text, fundo) >= 7.0);
+        }
+        for fundo in [perola.panel_bg, perola.sidebar_bg, perola.active_row_bg] {
+            assert!(contrast_ratio(perola.subtext0, fundo) >= 4.5);
+            assert!(contrast_ratio(perola.accent, fundo) >= 4.5);
+            assert!(contrast_ratio(perola.red, fundo) >= 4.5);
+        }
+        // O mesmo ouro nos dois temas: passo 11 de gold, claro e escuro.
+        assert_ne!(perola.accent, Palette::pretorian().accent);
+        let escura = Palette::pretorian_escuro();
+        for fundo in [escura.panel_bg, escura.sidebar_bg, escura.selection_bg] {
+            assert!(contrast_ratio(escura.accent, fundo) >= 4.5);
         }
     }
 

@@ -1,11 +1,18 @@
 use serde::Deserialize;
 use tracing::warn;
 
-pub const THEME_NAMES: &[&str] = &["pretorian", "pretorian-escuro", "pink", "zendataops"];
+pub const THEME_NAMES: &[&str] = &[
+    "pretorian",
+    "pretorian-perola",
+    "pretorian-escuro",
+    "pink",
+    "zendataops",
+];
 
 pub(crate) fn canonical_theme_name(name: &str) -> Option<&'static str> {
     match name.to_lowercase().replace([' ', '_'], "-").as_str() {
         "pretorian" => Some("pretorian"),
+        "pretorian-perola" | "perola" | "claro" => Some("pretorian-perola"),
         "pretorian-escuro" | "escuro" => Some("pretorian-escuro"),
         "pink" => Some("pink"),
         "zendataops" => Some("zendataops"),
@@ -238,10 +245,18 @@ light_name = "lattee"
     }
 
     #[test]
+    fn tema_perola_do_pretorian_aceita_o_apelido_do_lancador() {
+        for nome in ["pretorian-perola", "Pretorian Perola", "perola", "claro"] {
+            assert_eq!(canonical_theme_name(nome), Some("pretorian-perola"));
+        }
+        assert_eq!(canonical_theme_name("light"), None);
+    }
+
+    #[test]
     fn temas_removidos_nao_sao_validos() {
         assert_eq!(
             THEME_NAMES,
-            ["pretorian", "pretorian-escuro", "pink", "zendataops"]
+            ["pretorian", "pretorian-perola", "pretorian-escuro", "pink", "zendataops"]
         );
         for name in [
             "catppuccin",

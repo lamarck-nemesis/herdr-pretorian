@@ -88,7 +88,7 @@ fn host_default_colors_for_theme(config: &crate::config::Config) -> Option<HostD
     if runtime.auto_switch
         || !matches!(
             crate::config::canonical_theme_name(&runtime.manual_name),
-            Some("pretorian" | "pretorian-escuro" | "pink" | "zendataops")
+            Some("pretorian" | "pretorian-perola" | "pretorian-escuro" | "pink" | "zendataops")
         )
     {
         return None;
