@@ -10,10 +10,12 @@ const release = load("release");
 const adminGate = release.jobs["validate-release-source"].steps[0];
 
 describe("official publishing workflow boundaries", () => {
-  test("publishing is tag-only while normal PR CI remains enabled", () => {
+  test("publishing is tag-only while checks run on production pushes", () => {
     expect(preview.on).toEqual({ push: { tags: ["preview-*"] } });
     expect(release.on).toEqual({ push: { tags: ["v*"] } });
-    expect(load("ci").on.pull_request).toBeDefined();
+    // Fork: as verificações rodam só no push em main; o gatilho manual confere um ramo antes da promoção.
+    expect(load("ci").on.push).toEqual({ branches: ["main"] });
+    expect(load("ci").on.pull_request).toBeUndefined();
   });
 
   test("preview checks do not require a workstation Windows SDK", () => {
