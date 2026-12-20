@@ -976,7 +976,10 @@ impl ClientShellState {
         } = &rename.target
         {
             if crate::terminal_effects::painel_gerenciado() {
-                self.open_new_tab_level_menu(workspace_id.clone(), trimmed.to_owned(), *focus);
+                // A conversa nova abre sempre no nível padrão; o esforço acompanha o tamanho da tarefa.
+                let nova = Some((workspace_id.clone(), trimmed.to_owned(), *focus));
+                self.overlay = None;
+                self.criar_aba_com_nivel(crate::config::NivelRaciocinio::Especialista, nova, outcome);
                 outcome.repaint = true;
                 return;
             }

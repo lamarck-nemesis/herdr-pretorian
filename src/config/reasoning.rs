@@ -42,7 +42,7 @@ impl NivelRaciocinio {
     pub fn modelo_padrao(self, provedor: &str) -> Result<(&'static str, &'static str), String> {
         let modelo = match (provedor, self) {
             ("codex", Self::Graduado) => ("gpt-6-luna", "medium"),
-            ("codex", Self::Especialista) => ("gpt-6.1-terra", "medium"),
+            ("codex", Self::Especialista) => ("gpt-6.2-sol", "medium"),
             ("codex", Self::Doutor) => ("gpt-6.2-sol", "medium"),
             ("claude", Self::Graduado) => ("haiku", "medium"),
             ("claude", Self::Especialista) => ("sonnet", "medium"),
