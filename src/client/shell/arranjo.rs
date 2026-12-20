@@ -9,8 +9,8 @@
 //! ┃ ⌘ nεαd.tεch    ┃                 ┃       ┃
 //! ```
 //!
-//! A barra de apoio é genérica: mostra os lembretes e, quando a estação oferece a fila do Hub,
-//! os trabalhos.
+//! A barra de apoio é genérica: mostra os trabalhos quando a estação oferece a fila do Hub e
+//! fica vazia sem ela.
 //!
 //! Arranjos 3 e 4: a conversa se divide entre a pasta principal e uma pasta secundária, cada
 //! uma com sua barra de abas. O servidor desenha as duas metades (`client_shell.secondary.set`);
@@ -71,7 +71,6 @@ impl Arranjo {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ConteudoApoio {
     #[default]
-    Lembretes,
     Trabalhos,
 }
 
@@ -79,15 +78,14 @@ impl ConteudoApoio {
     /// Abas da navegação; a dos trabalhos só existe quando a estação oferece a fila do Hub.
     pub(super) fn disponiveis(trabalhos: bool) -> &'static [Self] {
         if trabalhos {
-            &[Self::Lembretes, Self::Trabalhos]
+            &[Self::Trabalhos]
         } else {
-            &[Self::Lembretes]
+            &[]
         }
     }
 
     pub(super) fn rotulo(self) -> &'static str {
         match self {
-            Self::Lembretes => "Lembretes",
             Self::Trabalhos => "Trabalhos",
         }
     }
@@ -101,10 +99,6 @@ pub(super) struct EstadoArranjo {
     pub(super) com_trabalhos: bool,
     /// Primeira aba visível da navegação quando as abas não cabem.
     pub(super) navegacao_inicio: usize,
-    /// Navegação da barra de apoio.
-    pub(super) apoio: super::lembretes::Painel,
-    /// A largura da conversa mudou fora de um evento de entrada; o servidor precisa saber.
-    redimensionar: bool,
     /// Pasta mostrada na segunda metade; lembrada ao sair e voltar aos arranjos divididos.
     pub(super) pasta_secundaria: Option<String>,
     /// O teclado está na secundária, no painel clicado por último nela.
@@ -175,7 +169,6 @@ impl ClientShellState {
         let antes = self.arranjo.largura_apoio();
         if self.arranjo.atual.divisao().is_none() {
             self.arranjo.atual = Arranjo::LadoALado;
-            super::lembretes::recarregar();
         }
         self.arranjo.pasta_secundaria = Some(workspace_id.to_owned());
         self.arranjo.painel_secundario = None;
@@ -272,7 +265,6 @@ impl ClientShellState {
     /// A cada tique: a aba criada pelo "+" da secundária vira a ativa dela, e a secundária que
     /// passou a ser a principal (clique na barra esquerda) deixa a metade vazia.
     pub(crate) fn tick_arranjo(&mut self, outcome: &mut ClientShellInput) {
-        outcome.resize |= std::mem::take(&mut self.arranjo.redimensionar);
         let Some(snapshot) = self.snapshot.as_deref() else {
             return;
         };
@@ -323,22 +315,8 @@ impl ClientShellState {
         self.arranjo.atual = alvo;
         self.arranjo.painel_secundario = None;
         self.enviar_secundaria(None, outcome);
-        if self.arranjo.atual.tem_apoio() {
-            super::lembretes::recarregar();
-        }
         outcome.resize |= self.aplicar_largura(antes);
         outcome.repaint = true;
-    }
-
-    /// "Ver Lembretes" e a abertura automática levam ao arranjo com a barra de apoio.
-    pub(super) fn mostrar_lembretes(&mut self) {
-        let antes = self.arranjo.largura_apoio();
-        if !self.arranjo.atual.tem_apoio() {
-            self.arranjo.atual = Arranjo::ComApoio;
-        }
-        self.arranjo.conteudo = ConteudoApoio::Lembretes;
-        super::lembretes::recarregar();
-        self.arranjo.redimensionar |= self.aplicar_largura(antes);
     }
 
     /// Escolher uma visão dos trabalhos leva ao arranjo com a barra de apoio, na fila.
@@ -383,65 +361,26 @@ impl ClientShellState {
             }
         }
         let no_apoio = super::contains(self.hits.apoio_area, point);
-        let lembretes = match super::lembretes::lista() {
-            Some(Ok(lista)) => lista.lembretes,
-            _ => Vec::new(),
-        };
-        let pagina = self.hits.apoio_por_pagina.max(1) as isize;
-        let apoio = &mut self.arranjo.apoio;
-        match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left) if no_apoio => {
-                let linha = self
-                    .hits
-                    .apoio_rows
-                    .iter()
-                    .find(|(area, _)| super::contains(*area, point))
-                    .map(|(_, n)| *n);
-                let aba = self
-                    .hits
-                    .apoio_abas
-                    .iter()
-                    .find(|(area, _)| super::contains(*area, point))
-                    .map(|(_, n)| *n);
-                let mut janela = super::lembretes::Painel::default();
-                let abas = ConteudoApoio::disponiveis(self.arranjo.com_trabalhos);
-                if let Some(n) = aba {
-                    if let Some(conteudo) = abas.get(n) {
-                        self.arranjo.conteudo = *conteudo;
-                    }
-                } else if super::contains(self.hits.apoio_rolar.0, point) {
-                    self.arranjo.navegacao_inicio = self.arranjo.navegacao_inicio.saturating_sub(1);
-                } else if super::contains(self.hits.apoio_rolar.1, point) {
-                    self.arranjo.navegacao_inicio =
-                        (self.arranjo.navegacao_inicio + 1).min(abas.len() - 1);
-                } else if super::contains(self.hits.apoio_adicionar, point) {
-                    janela.abrir_formulario();
-                } else if let Some(lembrete) = linha.and_then(|n| {
-                    apoio.selecionado = n;
-                    lembretes.get(n).cloned()
-                }) {
-                    janela.abrir(lembrete);
-                } else if super::contains(self.hits.apoio_anterior, point) {
-                    apoio.mover(-pagina, lembretes.len());
-                } else if super::contains(self.hits.apoio_proxima, point) {
-                    apoio.mover(pagina, lembretes.len());
-                }
-                if janela.aberto.is_some() || janela.novo.is_some() {
-                    self.overlay = Some(ClientShellOverlay::Lembretes(janela));
-                }
-                outcome.repaint = true;
+        if no_apoio && mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            let abas = ConteudoApoio::disponiveis(self.arranjo.com_trabalhos);
+            let aba = self
+                .hits
+                .apoio_abas
+                .iter()
+                .find(|(area, _)| super::contains(*area, point))
+                .map(|(_, n)| *n);
+            if let Some(conteudo) = aba.and_then(|n| abas.get(n)) {
+                self.arranjo.conteudo = *conteudo;
+            } else if super::contains(self.hits.apoio_rolar.0, point) {
+                self.arranjo.navegacao_inicio = self.arranjo.navegacao_inicio.saturating_sub(1);
+            } else if super::contains(self.hits.apoio_rolar.1, point) {
+                self.arranjo.navegacao_inicio =
+                    (self.arranjo.navegacao_inicio + 1).min(abas.len().saturating_sub(1));
             }
-            MouseEventKind::ScrollUp if no_apoio => {
-                apoio.mover(-1, lembretes.len());
-                outcome.repaint = true;
-            }
-            MouseEventKind::ScrollDown if no_apoio => {
-                apoio.mover(1, lembretes.len());
-                outcome.repaint = true;
-            }
-            _ => return no_apoio && mouse.kind != MouseEventKind::Moved,
+            outcome.repaint = true;
+            return true;
         }
-        true
+        no_apoio && mouse.kind != MouseEventKind::Moved
     }
 }
 

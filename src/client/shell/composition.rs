@@ -516,11 +516,6 @@ impl ClientShellState {
                 .unwrap_or_default();
                 occlusion.cover(layout.apoio);
                 self.hits.apoio_area = apoio.area;
-                self.hits.apoio_rows = apoio.lembretes_rows;
-                self.hits.apoio_anterior = apoio.lembretes_anterior;
-                self.hits.apoio_proxima = apoio.lembretes_proxima;
-                self.hits.apoio_adicionar = apoio.lembretes_adicionar;
-                self.hits.apoio_por_pagina = apoio.lembretes_por_pagina;
                 self.hits.apoio_abas = apoio.apoio_abas;
                 self.hits.apoio_rolar = apoio.apoio_rolar;
                 self.hits.trabalhos_fila = apoio.trabalhos;
@@ -810,8 +805,6 @@ impl ClientShellState {
                 self.hits.overlay_primary = rendered.primary;
                 self.hits.overlay_clear = rendered.clear;
                 self.hits.overlay_cancel = rendered.cancel;
-                self.hits.lembretes_area = rendered.area;
-                self.hits.lembretes_rows = rendered.lembretes_rows;
                 self.hits.navigator_popup = rendered.navigator_popup;
                 self.hits.navigator_search = rendered.navigator_search;
                 self.hits.navigator_rows = rendered.navigator_rows;

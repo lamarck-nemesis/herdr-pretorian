@@ -39,11 +39,12 @@ fn sem_a_fila_da_estacao_a_tela_nao_ganha_trabalhos() {
     assert!(!antes.contains("Trabalhos") && !antes.contains("Aguardando você"));
     assert!(state.hits.trabalhos_secao.visao(0).is_none());
 
-    // A barra de apoio continua só com os lembretes.
+    // A barra de apoio fica vazia.
     state.arranjo.atual = Arranjo::ComApoio;
     let com_apoio = tela(&mut state);
-    assert!(com_apoio.contains("Lembretes") && !com_apoio.contains("Trabalhos"));
-    assert_eq!(state.hits.apoio_abas.len(), 1);
+    assert!(!com_apoio.contains("Trabalhos"));
+    assert!(!state.hits.apoio_area.is_empty());
+    assert!(state.hits.apoio_abas.is_empty());
     assert!(state.hits.trabalhos_fila.linha(0).is_none());
 }
 
@@ -88,7 +89,7 @@ fn visao_escolhida_na_barra_lateral_abre_a_fila_na_barra_de_apoio() {
         assert!(fila.contains(esperado), "{esperado}\n{fila}");
     }
     assert!(!fila.contains("Reunião de alinhamento"));
-    assert_eq!(state.hits.apoio_abas.len(), 2);
+    assert_eq!(state.hits.apoio_abas.len(), 1);
 
     // Escolher o trabalho mostra a ação; sem a porta da estação, o pedido vira texto de erro.
     let linha = state.hits.trabalhos_fila.linha(0).unwrap();
@@ -102,12 +103,6 @@ fn visao_escolhida_na_barra_lateral_abre_a_fila_na_barra_de_apoio() {
         recusado.contains("A porta das conversas não foi informada"),
         "{recusado}"
     );
-
-    // A navegação da barra de apoio volta aos lembretes.
-    let lembretes = state.hits.apoio_abas[0].0;
-    clicar(&mut state, lembretes);
-    assert_eq!(state.arranjo.conteudo, ConteudoApoio::Lembretes);
-    assert!(!tela(&mut state).contains("ATRASADA · 2"));
 }
 
 #[test]

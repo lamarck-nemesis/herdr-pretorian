@@ -1735,38 +1735,6 @@ impl ClientShellState {
             }
             return;
         }
-        if let Some(ClientShellOverlay::Lembretes(painel)) = self.overlay.as_mut() {
-            if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
-                return;
-            }
-            let fora = !super::contains(self.hits.lembretes_area, point);
-            let salvar_ou_excluir = super::contains(self.hits.overlay_primary, point);
-            let cancelar = super::contains(self.hits.overlay_cancel, point) || fora;
-            if let Some(formulario) = painel.novo.as_mut() {
-                let campo = self
-                    .hits
-                    .lembretes_rows
-                    .iter()
-                    .find(|(area, _)| super::contains(*area, point))
-                    .map(|(_, n)| *n);
-                if salvar_ou_excluir {
-                    painel.salvar_formulario();
-                } else if cancelar {
-                    painel.novo = None;
-                } else if let Some(n) = campo {
-                    formulario.foco = n;
-                }
-            } else if salvar_ou_excluir {
-                painel.excluir_aberto();
-            } else if cancelar {
-                painel.aberto = None;
-            }
-            if painel.aberto.is_none() && painel.novo.is_none() {
-                self.overlay = None;
-            }
-            outcome.repaint = true;
-            return;
-        }
         if self.overlay.is_some() {
             if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
                 return;
