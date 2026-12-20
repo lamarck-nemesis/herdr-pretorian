@@ -345,6 +345,42 @@ fn pink_cobre_paineis_menu_e_popup_sem_fundos_do_tema_padrao() {
 }
 
 #[test]
+fn edicoes_pintam_a_aba_ativa_a_barra_lateral_e_os_paineis() {
+    for (edicao, palette) in [
+        ("madreperola", Palette::pretorian_perola()),
+        ("black-gold", Palette::pretorian_escuro()),
+        ("amethyst", Palette::amethyst()),
+        ("pink-diamond", Palette::pink_diamond()),
+    ] {
+        let mut config = Config::default();
+        config.theme.name = Some(edicao.into());
+        let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+        assert_eq!(state.config.palette, palette, "{edicao}");
+        state.set_snapshot(Box::new(snapshot()));
+        state.set_pane_surface(surface());
+        let buffer = state.compose(140, 30).unwrap().to_ratatui_buffer().unwrap();
+        let aba = state.hits.tabs[0].0;
+        assert_eq!(buffer[(aba.x, aba.y)].bg, palette.accent, "{edicao}");
+        let menu = state.hits.global_launcher;
+        let fundo_da_barra = buffer[(menu.x, menu.y)].bg;
+        assert_eq!(fundo_da_barra, palette.sidebar_bg, "{edicao}");
+        let nova = state.hits.new_workspace;
+        assert!(
+            (nova.x..nova.right()).any(|x| buffer[(x, nova.y)].fg == palette.accent),
+            "{edicao}: botão da barra no destaque"
+        );
+        let pasta = state.hits.workspaces[0].rect;
+        assert!(
+            (pasta.x..pasta.right()).any(|x| buffer[(x, pasta.y)].bg == palette.active_row_bg),
+            "{edicao}: pasta em foco na linha ativa"
+        );
+        let painel = state.hits.panes[0].inner_rect;
+        let fundo_do_painel = buffer[(painel.x, painel.y)].bg;
+        assert_eq!(fundo_do_painel, palette.panel_bg, "{edicao}");
+    }
+}
+
+#[test]
 fn zendataops_cobre_paineis_menu_e_popup_sem_fundos_do_tema_padrao() {
     use ratatui::style::Color;
     let palette = Palette::zendataops();

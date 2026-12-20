@@ -5,6 +5,8 @@ pub const THEME_NAMES: &[&str] = &[
     "pretorian",
     "pretorian-perola",
     "pretorian-escuro",
+    "amethyst",
+    "pink-diamond",
     "pink",
     "zendataops",
 ];
@@ -12,8 +14,10 @@ pub const THEME_NAMES: &[&str] = &[
 pub(crate) fn canonical_theme_name(name: &str) -> Option<&'static str> {
     match name.to_lowercase().replace([' ', '_'], "-").as_str() {
         "pretorian" => Some("pretorian"),
-        "pretorian-perola" | "perola" | "claro" => Some("pretorian-perola"),
-        "pretorian-escuro" | "escuro" => Some("pretorian-escuro"),
+        "pretorian-perola" | "perola" | "claro" | "madreperola" => Some("pretorian-perola"),
+        "pretorian-escuro" | "escuro" | "black-gold" => Some("pretorian-escuro"),
+        "amethyst" => Some("amethyst"),
+        "pink-diamond" => Some("pink-diamond"),
         "pink" => Some("pink"),
         "zendataops" => Some("zendataops"),
         _ => None,
@@ -238,6 +242,7 @@ light_name = "lattee"
             "Pretorian Escuro",
             "pretorian_escuro",
             "escuro",
+            "black-gold",
         ] {
             assert_eq!(canonical_theme_name(nome), Some("pretorian-escuro"));
         }
@@ -246,10 +251,26 @@ light_name = "lattee"
 
     #[test]
     fn tema_perola_do_pretorian_aceita_o_apelido_do_lancador() {
-        for nome in ["pretorian-perola", "Pretorian Perola", "perola", "claro"] {
+        for nome in [
+            "pretorian-perola",
+            "Pretorian Perola",
+            "perola",
+            "claro",
+            "madreperola",
+        ] {
             assert_eq!(canonical_theme_name(nome), Some("pretorian-perola"));
         }
         assert_eq!(canonical_theme_name("light"), None);
+    }
+
+    #[test]
+    fn edicoes_amethyst_e_pink_diamond_sao_temas_canonicos() {
+        for nome in ["amethyst", "Amethyst"] {
+            assert_eq!(canonical_theme_name(nome), Some("amethyst"));
+        }
+        for nome in ["pink-diamond", "Pink Diamond", "pink_diamond"] {
+            assert_eq!(canonical_theme_name(nome), Some("pink-diamond"));
+        }
     }
 
     #[test]
@@ -260,6 +281,8 @@ light_name = "lattee"
                 "pretorian",
                 "pretorian-perola",
                 "pretorian-escuro",
+                "amethyst",
+                "pink-diamond",
                 "pink",
                 "zendataops"
             ]

@@ -1085,6 +1085,21 @@ fn pretorian_perola_impoe_cores_ao_hospedeiro() {
 }
 
 #[test]
+fn amethyst_e_pink_diamond_impoem_cores_ao_hospedeiro() {
+    for nome in ["amethyst", "pink-diamond"] {
+        let mut config = crate::config::Config::default();
+        config.theme.name = Some(nome.into());
+        let colors = host_default_colors_for_theme(&config).unwrap();
+        let mut bytes = Vec::new();
+        super::terminal_setup::write_host_default_colors(&mut bytes, colors).unwrap();
+        assert_eq!(
+            bytes,
+            b"\x1b]10;rgb:21/1f/26\x1b\\\x1b]11;rgb:ff/ff/ff\x1b\\"
+        );
+    }
+}
+
+#[test]
 fn zendataops_impoe_cores_ao_hospedeiro() {
     let mut config = crate::config::Config::default();
     config.theme.name = Some("zendataops".into());

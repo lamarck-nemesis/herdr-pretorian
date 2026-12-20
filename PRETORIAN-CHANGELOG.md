@@ -9,6 +9,9 @@ Mudanças relevantes do Herdr Pretorian, da mais recente para a mais antiga. O f
 
 ## [Não lançado]
 
+### Adicionado
+- Paletas por edição: o terminal segue a edição que a estação informa em `PRETORIAN_EDICAO` (`madreperola`, `black-gold`, `amethyst` e `pink-diamond`). Amethyst e Pink Diamond são a paleta pérola com o destaque, a linha ativa e a seleção em purple e em pink. Edição ausente ou desconhecida segue o `PRETORIAN_TEMA`, como antes.
+
 ### Removido
 - Lembretes: o item "Ver Lembretes" do menu, a lista na barra de apoio, as janelas de detalhe e de cadastro, a abertura automática e a consulta por minuto ao auxiliar em `PRETORIAN_LEMBRETES_*`. A barra de apoio mostra só a fila dos trabalhos do Hub e fica vazia quando a estação não a oferece.
 

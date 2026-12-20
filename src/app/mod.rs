@@ -247,12 +247,25 @@ fn theme_runtime_config(
     use_legacy_ui_accent: bool,
 ) -> state::ThemeRuntimeConfig {
     // O tema da estação de quem roda a suíte não entra nos testes.
-    let selection = if cfg!(test) {
-        None
-    } else {
-        std::env::var("PRETORIAN_TEMA").ok()
+    let ler = |nome: &str| {
+        if cfg!(test) {
+            None
+        } else {
+            std::env::var(nome).ok()
+        }
     };
-    theme_runtime_config_with_selection(config, use_legacy_ui_accent, selection.as_deref())
+    let (edicao, tema) = (ler("PRETORIAN_EDICAO"), ler("PRETORIAN_TEMA"));
+    let selection = selecao_da_estacao(edicao.as_deref(), tema.as_deref());
+    theme_runtime_config_with_selection(config, use_legacy_ui_accent, selection)
+}
+
+/// A edição da estação (`PRETORIAN_EDICAO`) vale quando o terminal a conhece; edição ausente ou
+/// desconhecida deixa a escolha com o `PRETORIAN_TEMA`.
+fn selecao_da_estacao<'a>(edicao: Option<&'a str>, tema: Option<&'a str>) -> Option<&'a str> {
+    match edicao {
+        Some("madreperola" | "black-gold" | "amethyst" | "pink-diamond") => edicao,
+        _ => tema,
+    }
 }
 
 fn theme_runtime_config_with_selection(
@@ -261,14 +274,17 @@ fn theme_runtime_config_with_selection(
     selection: Option<&str>,
 ) -> state::ThemeRuntimeConfig {
     // `claro` e `escuro` são o que o lançador escreve em `PRETORIAN_TEMA` para a tela dos trabalhos.
-    let selection = match selection {
-        Some("claro") => Some("pretorian-perola"),
-        Some("escuro") => Some("pretorian-escuro"),
-        outra => outra,
+    // `madreperola`, `black-gold`, `amethyst` e `pink-diamond` são as edições de `PRETORIAN_EDICAO`.
+    let fixo = match selection {
+        Some("claro" | "madreperola" | "pretorian-perola") => Some("pretorian-perola"),
+        Some("escuro" | "black-gold" | "pretorian-escuro") => Some("pretorian-escuro"),
+        Some("amethyst") => Some("amethyst"),
+        Some("pink-diamond") => Some("pink-diamond"),
+        Some("pink") => Some("pink"),
+        Some("zendataops") => Some("zendataops"),
+        _ => None,
     };
-    if let Some(name @ ("pretorian-perola" | "pretorian-escuro" | "pink" | "zendataops")) =
-        selection
-    {
+    if let Some(name) = fixo {
         return state::ThemeRuntimeConfig {
             manual_name: name.into(),
             dark_name: name.into(),
@@ -1235,6 +1251,65 @@ mod tests {
                 assert_eq!(paleta, perola);
                 assert_eq!(nome, "pretorian-perola");
             }
+        }
+    }
+
+    #[test]
+    fn edicao_da_estacao_escolhe_a_paleta_antes_do_tema() {
+        let mut config = Config::default();
+        config.theme.auto_switch = true;
+        config.theme.custom = Some(crate::config::CustomThemeColors {
+            accent: Some("#464c65".into()),
+            ..Default::default()
+        });
+        for (edicao, tema, nome) in [
+            ("madreperola", None, "pretorian-perola"),
+            ("black-gold", Some("escuro"), "pretorian-escuro"),
+            ("amethyst", Some("zendataops"), "amethyst"),
+            ("pink-diamond", Some("pink"), "pink-diamond"),
+        ] {
+            let selection = selecao_da_estacao(Some(edicao), tema);
+            assert_eq!(selection, Some(edicao));
+            let runtime = theme_runtime_config_with_selection(&config, true, selection);
+            let paleta = state::Palette::from_name(edicao).expect("edição");
+            for appearance in [
+                None,
+                Some(crate::terminal_theme::HostAppearance::Dark),
+                Some(crate::terminal_theme::HostAppearance::Light),
+            ] {
+                assert_eq!(
+                    resolve_effective_theme(&runtime, appearance),
+                    (paleta.clone(), nome.into()),
+                    "{edicao}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn edicao_ausente_ou_desconhecida_segue_o_tema_da_estacao() {
+        for edicao in [None, Some(""), Some("esmeralda"), Some("Amethyst")] {
+            assert_eq!(selecao_da_estacao(edicao, Some("pink")), Some("pink"));
+            assert_eq!(selecao_da_estacao(edicao, Some("escuro")), Some("escuro"));
+            assert_eq!(selecao_da_estacao(edicao, None), None);
+            let runtime = theme_runtime_config_with_selection(
+                &Config::default(),
+                true,
+                selecao_da_estacao(edicao, Some("zendataops")),
+            );
+            assert_eq!(
+                resolve_effective_theme(&runtime, None),
+                (state::Palette::zendataops(), "zendataops".into())
+            );
+            let runtime = theme_runtime_config_with_selection(
+                &Config::default(),
+                true,
+                selecao_da_estacao(edicao, None),
+            );
+            assert_eq!(
+                resolve_effective_theme(&runtime, None),
+                (state::Palette::pretorian(), "pretorian".into())
+            );
         }
     }
 

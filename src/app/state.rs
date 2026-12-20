@@ -126,17 +126,13 @@ impl Palette {
         }
     }
 
-    /// Nos temas Pretorian (padrão, pérola e escuro), Pink e ZenDataOps os painéis usam fundo e
-    /// texto próprios, independentes do terminal hospedeiro. Sem isso, foot, Windows Terminal (WSL) e
-    /// qualquer terminal de outra cor mostram a barra lateral num tom e os painéis em outro.
+    /// Em todos os temas do fork (Pretorian padrão, pérola, escuro, Amethyst e Pink Diamond, Pink
+    /// e ZenDataOps) os painéis usam fundo e texto próprios, independentes do terminal hospedeiro.
+    /// Sem isso, foot, Windows Terminal (WSL) e qualquer terminal de outra cor mostram a barra
+    /// lateral num tom e os painéis em outro.
     /// Devolve `(texto, fundo)` quando vale.
     pub fn cores_paineis_fixas(&self, theme_name: &str) -> Option<(RgbColor, RgbColor)> {
-        if !matches!(
-            crate::config::canonical_theme_name(theme_name),
-            Some("pretorian" | "pretorian-perola" | "pretorian-escuro" | "pink" | "zendataops")
-        ) {
-            return None;
-        }
+        crate::config::canonical_theme_name(theme_name)?;
         match (self.text, self.panel_bg) {
             (Color::Rgb(tr, tg, tb), Color::Rgb(fr, fg, fb)) => Some((
                 RgbColor {
@@ -234,6 +230,38 @@ impl Palette {
         }
     }
 
+    /// Edições claras de outro metal: a pérola com o destaque no passo 11 da escala do metal, a
+    /// linha ativa no passo 3 e a seleção no passo 5 (Radix Colors, light.ts). Pedra, fundo dos
+    /// painéis e estados continuam os da pérola.
+    fn perola_com_metal(destaque: Color, linha_ativa: Color, selecao: Color) -> Self {
+        Self {
+            accent: destaque,
+            active_row_bg: linha_ativa,
+            selection_bg: selecao,
+            mauve: destaque,
+            blue: destaque,
+            ..Self::pretorian_perola()
+        }
+    }
+
+    /// Edição Amethyst: pérola com o metal em purple.
+    pub fn amethyst() -> Self {
+        Self::perola_com_metal(
+            Color::Rgb(129, 69, 181),
+            Color::Rgb(247, 237, 254),
+            Color::Rgb(234, 213, 249),
+        )
+    }
+
+    /// Edição Pink Diamond: pérola com o metal em pink.
+    pub fn pink_diamond() -> Self {
+        Self::perola_com_metal(
+            Color::Rgb(194, 41, 138),
+            Color::Rgb(254, 233, 245),
+            Color::Rgb(246, 206, 231),
+        )
+    }
+
     // Radix Colors: https://github.com/radix-ui/colors/blob/master/src/light.ts (pink).
     pub fn pink() -> Self {
         Self {
@@ -316,6 +344,8 @@ impl Palette {
             "pretorian" => Some(Self::pretorian()),
             "pretorian-perola" => Some(Self::pretorian_perola()),
             "pretorian-escuro" => Some(Self::pretorian_escuro()),
+            "amethyst" => Some(Self::amethyst()),
+            "pink-diamond" => Some(Self::pink_diamond()),
             "pink" => Some(Self::pink()),
             "zendataops" => Some(Self::zendataops()),
             _ => None,
@@ -1213,6 +1243,77 @@ mod tests {
         for fundo in [escura.panel_bg, escura.sidebar_bg, escura.selection_bg] {
             assert!(contrast_ratio(escura.accent, fundo) >= 4.5);
         }
+    }
+
+    #[test]
+    fn edicoes_resolvem_a_paleta_pelo_identificador() {
+        for (edicao, paleta) in [
+            ("madreperola", Palette::pretorian_perola()),
+            ("black-gold", Palette::pretorian_escuro()),
+            ("amethyst", Palette::amethyst()),
+            ("pink-diamond", Palette::pink_diamond()),
+        ] {
+            assert_eq!(Palette::from_name(edicao), Some(paleta), "{edicao}");
+        }
+        assert_eq!(Palette::from_name("esmeralda"), None);
+    }
+
+    #[test]
+    fn amethyst_e_pink_diamond_trocam_so_o_metal_da_perola() {
+        let perola = Palette::pretorian_perola();
+        // Passos 11, 3 e 5 de purple e de pink (Radix Colors, light.ts).
+        for (nome, paleta, destaque, linha_ativa, selecao) in [
+            (
+                "amethyst",
+                Palette::amethyst(),
+                Color::Rgb(0x81, 0x45, 0xb5),
+                Color::Rgb(0xf7, 0xed, 0xfe),
+                Color::Rgb(0xea, 0xd5, 0xf9),
+            ),
+            (
+                "pink-diamond",
+                Palette::pink_diamond(),
+                Color::Rgb(0xc2, 0x29, 0x8a),
+                Color::Rgb(0xfe, 0xe9, 0xf5),
+                Color::Rgb(0xf6, 0xce, 0xe7),
+            ),
+        ] {
+            assert_eq!(
+                (paleta.accent, paleta.mauve, paleta.blue),
+                (destaque, destaque, destaque),
+                "{nome}"
+            );
+            assert_eq!(paleta.active_row_bg, linha_ativa, "{nome}");
+            assert_eq!(paleta.selection_bg, selecao, "{nome}");
+            assert_eq!(
+                Palette {
+                    accent: perola.accent,
+                    active_row_bg: perola.active_row_bg,
+                    selection_bg: perola.selection_bg,
+                    mauve: perola.mauve,
+                    blue: perola.blue,
+                    ..paleta.clone()
+                },
+                perola,
+                "{nome}: pedra, fundo e estados são os da pérola"
+            );
+            let (texto, fundo) = paleta
+                .cores_paineis_fixas(nome)
+                .expect("a edição fixa as cores dos painéis");
+            assert_eq!((texto.r, texto.g, texto.b), (33, 31, 38));
+            assert_eq!((fundo.r, fundo.g, fundo.b), (255, 255, 255));
+            for fundo in [paleta.panel_bg, paleta.sidebar_bg, paleta.selection_bg] {
+                assert!(contrast_ratio(paleta.text, fundo) >= 7.0, "{nome}");
+            }
+            for fundo in [paleta.panel_bg, paleta.sidebar_bg, paleta.active_row_bg] {
+                assert!(contrast_ratio(paleta.subtext0, fundo) >= 4.5, "{nome}");
+                assert!(contrast_ratio(paleta.accent, fundo) >= 4.5, "{nome}");
+                assert!(contrast_ratio(paleta.red, fundo) >= 4.5, "{nome}");
+            }
+            let linha = contrast_ratio(paleta.panel_bg, paleta.active_row_bg);
+            assert!(linha >= 1.05, "{nome}");
+        }
+        assert_ne!(Palette::amethyst().accent, Palette::pink_diamond().accent);
     }
 
     #[test]
